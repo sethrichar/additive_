@@ -22,6 +22,7 @@ juce_add_plugin(additive_
 
 target_sources(additive_ PRIVATE
   PluginProcessor.cpp
+  Parameters.cpp
   ../ui/PluginEditor.cpp
 )
 

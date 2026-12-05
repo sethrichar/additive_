@@ -3,28 +3,213 @@
 
 namespace additive::dsp {
 
-Synth::Synth() = default;
+Synth::Synth()
+{
+    params_ = defaultParams();
+    (void) MorphTable::instance();   // build tables off the audio thread
+}
+
 Synth::~Synth() = default;
 
 void Synth::prepare(double sampleRate, int maxBlockSize)
 {
     sampleRate_ = sampleRate;
     maxBlock_   = maxBlockSize;
+    osFactor_   = 1;                      // M3 introduces oversampling
+    procRate_   = sampleRate * osFactor_;
+    voiceBuf_.assign(size_t(maxBlockSize * 8 + 64), 0.0f);
+    mixBuf_.assign(size_t(maxBlockSize + 64), 0.0f);
+    for (size_t i = 0; i < voices_.size(); ++i) voices_[i].prepare(sampleRate, procRate_, 1000u + uint32_t(i) * 7919u);
+    outGain_.setTimeMs(10.0f, sampleRate);
+    outGain_.snap(dbToGain(pf(params_, P::output_gain)));
     reset();
 }
 
 void Synth::reset()
 {
+    for (auto& v : voices_) v.reset();
+    heldCount_ = 0;
+    lastNoteSemis_ = -1.0;
+    sampleCounter_ = 0;
+    shared_.pitchBend = 0.0f; shared_.modWheel = 0.0f; shared_.channelPressure = 0.0f;
+}
+
+int Synth::numActiveVoices() const noexcept
+{
+    int n = 0;
+    for (auto& v : voices_) n += v.isActive() ? 1 : 0;
+    return n;
+}
+
+// ---- voice allocation (SPEC §4) --------------------------------------------
+
+int Synth::findFreeVoice() const noexcept
+{
+    for (size_t i = 0; i < voices_.size(); ++i) if (!voices_[i].isActive()) return int(i);
+    return -1;
+}
+
+// Steal: oldest released first, then the quietest, then the oldest.
+int Synth::stealVoice() const noexcept
+{
+    int best = -1; uint64_t bestOrder = ~0ull;
+    for (size_t i = 0; i < voices_.size(); ++i)
+        if (voices_[i].isReleased() && voices_[i].order() < bestOrder) { best = int(i); bestOrder = voices_[i].order(); }
+    if (best >= 0) return best;
+    float quietest = 2.0f; int qi = -1; int ties = 0;
+    for (size_t i = 0; i < voices_.size(); ++i)
+    {
+        const float l = voices_[i].ampLevel();
+        if (l < quietest - 1e-6f) { quietest = l; qi = int(i); ties = 1; }
+        else if (std::fabs(l - quietest) <= 1e-6f) ++ties;
+    }
+    if (qi >= 0 && ties == 1) return qi;
+    best = 0; bestOrder = voices_[0].order();
+    for (size_t i = 1; i < voices_.size(); ++i)
+        if (voices_[i].order() < bestOrder) { best = int(i); bestOrder = voices_[i].order(); }
+    return best;
+}
+
+bool Synth::glideApplies(bool legato) const noexcept
+{
+    const int mode = pi(params_, P::glide_mode);
+    return pf(params_, P::glide_time) > 0.0f && (mode == 0 || legato);
+}
+
+void Synth::noteOn(int note, float vel, int channel)
+{
+    const int mode = pi(params_, P::voice_mode);
+    const bool legato = heldCount_ > 0;
+    // Maintain the held-note stack (all modes; poly uses it for legato detection).
+    for (size_t i = 0; i < heldCount_; ++i)
+        if (heldNotes_[i] == note) { for (size_t j = i; j + 1 < heldCount_; ++j) { heldNotes_[j] = heldNotes_[j + 1]; heldVel_[j] = heldVel_[j + 1]; } --heldCount_; break; }
+    if (heldCount_ < heldNotes_.size()) { heldNotes_[heldCount_] = uint8_t(note); heldVel_[heldCount_] = vel; ++heldCount_; }
+
+    const double glideFrom = glideApplies(legato) ? lastNoteSemis_ : -1.0;
+
+    if (mode == 0) // Poly
+    {
+        int vi = findFreeVoice();
+        if (vi < 0) vi = stealVoice();
+        voices_[size_t(vi)].noteOn(note, vel, channel, params_, shared_, true, glideFrom, ++orderCounter_);
+    }
+    else // Mono / Legato: voice 0 only
+    {
+        Voice& v = voices_[0];
+        if (v.isActive() && !v.isReleased() && legato)
+        {
+            // Overlapping note. Mono retriggers; Legato does not.
+            const bool retrig = (mode == 1);
+            v.changeNote(note, params_, shared_, retrig, vel);
+        }
+        else
+        {
+            v.noteOn(note, vel, channel, params_, shared_, true, glideFrom, ++orderCounter_);
+        }
+    }
+    lastNoteSemis_ = double(note);
+}
+
+void Synth::noteOff(int note)
+{
+    const int mode = pi(params_, P::voice_mode);
+    bool wasTop = heldCount_ > 0 && heldNotes_[heldCount_ - 1] == note;
+    for (size_t i = 0; i < heldCount_; ++i)
+        if (heldNotes_[i] == note) { for (size_t j = i; j + 1 < heldCount_; ++j) { heldNotes_[j] = heldNotes_[j + 1]; heldVel_[j] = heldVel_[j + 1]; } --heldCount_; break; }
+
+    if (mode == 0)
+    {
+        for (auto& v : voices_) if (v.isActive() && !v.isReleased() && v.note() == note) v.noteOff();
+        return;
+    }
+    Voice& v = voices_[0];
+    if (!v.isActive() || v.isReleased()) return;
+    if (v.note() != note) return;                 // released a note that isn't sounding
+    if (heldCount_ > 0 && wasTop)
+    {
+        // Return to the most recent still-held note.
+        const int back = heldNotes_[heldCount_ - 1];
+        const bool retrig = pb(params_, P::mono_retrigger);
+        v.changeNote(back, params_, shared_, retrig, heldVel_[heldCount_ - 1]);
+        lastNoteSemis_ = double(back);
+    }
+    else if (heldCount_ == 0)
+        v.noteOff();
+}
+
+void Synth::allNotesOff()
+{
+    heldCount_ = 0;
+    for (auto& v : voices_) if (v.isActive()) v.noteOff();
+}
+
+void Synth::handleEvent(const MidiEvent& e)
+{
+    switch (e.type)
+    {
+        case MidiType::NoteOn:
+            if (e.value <= 0.0f) noteOff(e.note); else noteOn(e.note, e.value, e.channel);
+            break;
+        case MidiType::NoteOff:       noteOff(e.note); break;
+        case MidiType::PitchBend:     shared_.pitchBend = std::clamp(e.value, -1.0f, 1.0f); break;
+        case MidiType::ModWheel:      shared_.modWheel = e.value; break;
+        case MidiType::ChannelPressure: shared_.channelPressure = e.value; break;
+        case MidiType::PolyPressure:
+            for (auto& v : voices_) if (v.isActive() && v.note() == e.note) v.setPolyPressure(e.value);
+            break;
+        case MidiType::AllNotesOff:   allNotesOff(); break;
+        case MidiType::Controller:    break;
+    }
+}
+
+// ---- rendering ---------------------------------------------------------------
+
+void Synth::renderChunk(float* outL, float* outR, int n)
+{
+    // Control-rate update, then per-voice render at proc rate, decimate (M3), sum.
+    const int pn = n * osFactor_;
+    const bool tick = (sampleCounter_ % uint64_t(kControlInterval)) == 0;   // chunk starts on the control grid
+    float* mix = mixBuf_.data();
+    std::memset(mix, 0, sizeof(float) * size_t(n));
+    for (auto& v : voices_)
+    {
+        if (!v.isActive()) continue;
+        if (tick) v.updateControl(params_, shared_);
+        float* vb = voiceBuf_.data();
+        std::memset(vb, 0, sizeof(float) * size_t(pn));
+        v.render(vb, pn, params_);
+        for (int i = 0; i < n; ++i) mix[i] += vb[i];     // osFactor_ == 1 at M1
+    }
+    outGain_.setTarget(dbToGain(pf(params_, P::output_gain)));
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = outGain_.next();
+        const float s = sanitize(mix[i] * g);
+        outL[i] = s;
+        if (outR) outR[i] = s;
+    }
 }
 
 void Synth::process(float* outL, float* outR, int numSamples,
                     const float* /*scL*/, const float* /*scR*/,
-                    const MidiEvent* /*events*/, int /*numEvents*/,
+                    const MidiEvent* events, int numEvents,
                     const Transport& /*transport*/)
 {
-    // M0: the plugin outputs silence.
-    if (outL) std::memset(outL, 0, sizeof(float) * size_t(numSamples));
-    if (outR) std::memset(outR, 0, sizeof(float) * size_t(numSamples));
+    int pos = 0, ev = 0;
+    while (pos < numSamples)
+    {
+        // Fire every event at this position.
+        while (ev < numEvents && events[ev].sampleOffset <= pos) handleEvent(events[ev++]);
+        // Chunk ends at the next event, the next control tick, or the block end.
+        int end = numSamples;
+        if (ev < numEvents) end = std::min(end, std::max(pos + 1, events[ev].sampleOffset));
+        const int toTick = kControlInterval - int(sampleCounter_ % uint64_t(kControlInterval));
+        end = std::min(end, pos + toTick);
+        const int n = end - pos;
+        renderChunk(outL + pos, outR ? outR + pos : nullptr, n);
+        pos += n;
+        sampleCounter_ += uint64_t(n);
+    }
 }
 
 } // namespace additive::dsp

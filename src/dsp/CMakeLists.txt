@@ -1,6 +1,8 @@
 # additive_dsp — framework-independent DSP core. Zero JUCE includes allowed here.
 add_library(additive_dsp STATIC
   Synth.cpp
+  Voice.cpp
+  Wavetable.cpp
 )
 target_include_directories(additive_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_features(additive_dsp PUBLIC cxx_std_20)

@@ -57,6 +57,7 @@ Spectrum spectrum(const float* x, size_t n, double sampleRate, size_t fftSizeMin
     s.sampleRate = sampleRate;
     const size_t N = std::max(nextPow2(n), fftSizeMin);
     s.fftSize = N;
+    s.numSamples = n;
     std::vector<cfloat> buf(N, cfloat(0.0, 0.0));
     auto w = blackmanHarris(n);
     double wsum = 0.0;
@@ -77,6 +78,7 @@ Spectrum spectrum(const std::vector<float>& x, double sampleRate, size_t fftSize
 double Spectrum::peakNear(double hz, size_t hw) const
 {
     if (magnitude.empty()) return 0.0;
+    hw = std::max(hw, lobeBins() / 2);
     const size_t c = hzToBin(hz);
     const size_t lo = c > hw ? c - hw : 0, hi = std::min(c + hw, magnitude.size() - 1);
     double m = 0.0;
@@ -99,6 +101,7 @@ double Spectrum::peakFreqNear(double hz, size_t hw) const
 
 double Spectrum::maxExcluding(const std::vector<double>& freqs, size_t exclude, double minHz, double maxHz) const
 {
+    if (exclude == 0) exclude = lobeBins() + 2;
     if (maxHz < 0) maxHz = sampleRate * 0.5;
     const size_t kLo = hzToBin(minHz), kHi = std::min(hzToBin(maxHz), magnitude.size() - 1);
     double m = 0.0;
@@ -160,7 +163,7 @@ Harmonics harmonics(const Spectrum& s, double f0, int numHarmonics, bool refine)
     // Non-harmonic: exclude every harmonic up to Nyquist (not just the measured ones).
     std::vector<double> all;
     for (double f = h.fundamentalHz; f < nyq; f += h.fundamentalHz) all.push_back(f);
-    h.nonHarmonicDbc = toDb(s.maxExcluding(all, 6, 20.0) / (h.fundamentalMag + 1e-30));
+    h.nonHarmonicDbc = toDb(s.maxExcluding(all, 0, 20.0) / (h.fundamentalMag + 1e-30));
     return h;
 }
 

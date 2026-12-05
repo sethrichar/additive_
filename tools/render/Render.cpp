@@ -5,6 +5,7 @@
 //                   [--param id=value]... [--preset path.xml]
 //                   [--analyze-from sec] [--analyze-len sec] [--f0 hz] [--harmonics 32]
 //                   [--var-blocks seed]   (randomised block sizes, for block-size invariance tests)
+//                   [--sweep id:from:to:startSec:endSec]   (linear parameter automation, per block)
 //
 // Exit code 0 on success. Non-finite output exits 2 (and is reported in JSON).
 
@@ -17,12 +18,18 @@
 #include <random>
 
 struct NoteSpec { int note; double start, len; float vel; };
+struct SweepSpec { juce::String id; float from, to; double start, end; };
+
+static juce::File resolve(const juce::String& path)
+{
+    return juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File::getCurrentWorkingDirectory().getChildFile(path);
+}
 
 static void usage()
 {
     std::cerr << "additive_render --out file.wav [--json out.json] [--sr Hz] [--block N] [--dur s]\n"
                  "  [--note N:start:len[:vel]]... [--midi file.mid] [--param id=value]... [--preset file.xml]\n"
-                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed]\n";
+                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1]\n";
 }
 
 int main(int argc, char** argv)
@@ -34,6 +41,7 @@ int main(int argc, char** argv)
     int block = 512, numHarm = 32; unsigned varSeed = 0; bool varBlocks = false;
     std::vector<NoteSpec> notes;
     std::vector<std::pair<juce::String, float>> params;
+    std::vector<SweepSpec> sweeps;
 
     for (int i = 1; i < argc; ++i)
     {
@@ -57,6 +65,12 @@ int main(int argc, char** argv)
             if (t.size() < 3) { usage(); return 1; }
             notes.push_back({ t[0].getIntValue(), t[1].getDoubleValue(), t[2].getDoubleValue(), t.size() > 3 ? t[3].getFloatValue() : 0.8f });
         }
+        else if (a == "--sweep")
+        {
+            auto t = juce::StringArray::fromTokens(next(), ":", "");
+            if (t.size() < 5) { usage(); return 1; }
+            sweeps.push_back({ t[0], t[1].getFloatValue(), t[2].getFloatValue(), t[3].getDoubleValue(), t[4].getDoubleValue() });
+        }
         else if (a == "--param")
         {
             auto kv = next();
@@ -74,7 +88,7 @@ int main(int argc, char** argv)
 
     if (presetPath.isNotEmpty())
     {
-        juce::File f(presetPath);
+        juce::File f = resolve(presetPath);
         if (auto xml = juce::XmlDocument::parse(f))
         {
             juce::MemoryBlock mb; proc.copyXmlToBinary(*xml, mb);
@@ -98,7 +112,7 @@ int main(int argc, char** argv)
     }
     if (midiPath.isNotEmpty())
     {
-        juce::File f(midiPath);
+        juce::File f = resolve(midiPath);
         juce::FileInputStream in(f);
         juce::MidiFile mf;
         if (!in.openedOk() || !mf.readFrom(in)) { std::cerr << "Could not read MIDI " << midiPath << "\n"; return 1; }
@@ -134,6 +148,13 @@ int main(int argc, char** argv)
             midi.addEvent(seq.getEventPointer(evIdx)->message, off);
             ++evIdx;
         }
+        for (auto& sw : sweeps)
+        {
+            const double t = double(pos) / sr;
+            const double u = sw.end > sw.start ? juce::jlimit(0.0, 1.0, (t - sw.start) / (sw.end - sw.start)) : 1.0;
+            if (auto* p = proc.apvts().getParameter(sw.id))
+                p->setValueNotifyingHost(p->convertTo0to1(float(sw.from + (sw.to - sw.from) * u)));
+        }
         juce::AudioBuffer<float> sub(blockBuf.getArrayOfWritePointers(), 2, 0, n);
         sub.clear();
         proc.processBlock(sub, midi);
@@ -148,7 +169,7 @@ int main(int argc, char** argv)
 
     // Write WAV (24-bit).
     {
-        juce::File f(outPath);
+        juce::File f = resolve(outPath);
         f.getParentDirectory().createDirectory();
         f.deleteFile();
         juce::WavAudioFormat wav;
@@ -180,7 +201,7 @@ int main(int argc, char** argv)
         const auto json = toJson(st, n > 0 ? &spec : nullptr, h.get());
         if (jsonPath.isNotEmpty())
         {
-            juce::File jf(jsonPath); jf.getParentDirectory().createDirectory();
+            juce::File jf = resolve(jsonPath); jf.getParentDirectory().createDirectory();
             jf.replaceWithText(json);
         }
         std::cout << json;

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/Synth.h"
+#include "plugin/Parameters.h"
 #include <vector>
 
 namespace additive {
@@ -38,10 +39,10 @@ public:
     juce::AudioProcessorValueTreeState& apvts() { return apvts_; }
     dsp::Synth& synth() { return synth_; }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-
 private:
     juce::AudioProcessorValueTreeState apvts_;
+    Parameters params_;
+    dsp::ParamValues values_{};
     dsp::Synth synth_;
     std::vector<dsp::MidiEvent> midiScratch_;   // preallocated in prepareToPlay
 
