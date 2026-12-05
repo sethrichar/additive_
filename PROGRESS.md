@@ -22,7 +22,7 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M11 Performance | done (v0.11) |
 | M12 UI | done (v0.12) |
 | M13 Presets | done (v0.13) |
-| M14 Release candidate | in progress |
+| M14 Release candidate | done (v0.14 = v1) |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -53,8 +53,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M13: `src/plugin/Presets.*` (PresetLibrary: embedded factory JSON + user folder), `PresetMeter.h` + `tools/presetlevel` (loudness reference −20 dBFS momentary, ±3 dB, no clipping — all 31 pass), preset bar browser (prev/next, category menu, Save…, Init), render `--preset x.json`, pack renders/v0.13 covers every preset, fresh instance = Init. 98 tests pass; pluginval 10 + auval. Tag v0.13.
 
+- M14: `MANUAL.md`, `RELEASE_NOTES.md`, `scripts/release.sh` (Release universal, ad-hoc signed, zip in `dist/`), version 1.0.0, silent bypass; 98 tests, pluginval 10 + auval, CI green. Tags v0.14 and v1.
+
 ## Next
-- M14 per BUILD_PLAN: `MANUAL.md` (generic names), Release build ad-hoc signed, `RELEASE_NOTES.md`, BLOCKERS entries for Developer ID signing / notarization / installer; everything M0–M13 still passes; tag v1.
+- Nothing scheduled by BUILD_PLAN. Waiting on BLOCKERS.md items 1–6 (CLAUDE.md replacement, DAW choice, Developer ID signing, notarization, installer, a human listening pass). After the listening pass: re-voice any preset that needs it and re-run `tools/presetlevel presets/factory --write` (then `cmake -B build` to re-embed) so the bank stays within ±3 dB.
 
 ## Open questions
 - See BLOCKERS.md.
@@ -67,3 +69,7 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 - Chebyshev normalisation: peak-hold (50 ms) + slow release. An RMS-based variant may track dynamic material better; revisit after listening.
 - Voice-bus headroom: default levels sum hot (a 3-note chord at vel 0.9 already rides the safety limiter). The limiter makes it safe (M9); decide default voice-sum trim / preset levels in M13.
 - JUCE 9 is released (9.0.6, 2026-11). SPEC pins JUCE 8; revisit after v1.
+- Preset A/B compare and "modified" marker in the preset bar (M13 shipped load/save/browse only).
+- Loudness reference could move from momentary RMS to K-weighted LUFS once there is a listening pass to calibrate against.
+- Host program list for the factory bank was tried and removed (DECISIONS #66); revisit only if a DAW workflow needs it, with the VST3 program-change parameter handled explicitly.
+- Voice-bus headroom item above is now moot in practice: Init and every preset sit at −20 dBFS momentary via `output_gain`; a default voice-sum trim would let Init keep 0 dB output gain.
