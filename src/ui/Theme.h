@@ -76,7 +76,7 @@ public:
         g.setColour(highlighted ? theme::accent : theme::panelEdge); g.drawRoundedRectangle(box, 3.0f, 1.0f);
         if (b.getToggleState()) { g.setColour(theme::accent); g.fillRoundedRectangle(box.reduced(3.5f), 2.0f); }
         g.setColour(b.isEnabled() ? theme::text : theme::dim); g.setFont(theme::font(12.0f));
-        g.drawText(b.getButtonText(), box.getRight() + 6.0f, r.getY(), r.getWidth() - h - 8.0f, r.getHeight(), juce::Justification::centredLeft, true);
+        g.drawText(b.getButtonText(), juce::Rectangle<float>(box.getRight() + 6.0f, r.getY(), r.getWidth() - h - 8.0f, r.getHeight()), juce::Justification::centredLeft, true);
     }
     void drawTabButton(juce::TabBarButton& b, juce::Graphics& g, bool, bool) override
     {

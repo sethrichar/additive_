@@ -15,7 +15,7 @@ constexpr int kBottomY = kMainY + kMainH + kGap, kBottomH = theme::kDesignH - kB
 
 AdditiveEditor::AdditiveEditor(AdditiveProcessor& p)
     : AudioProcessorEditor(&p), processor_(p), tooltips_(nullptr, 700),
-      presetBar_(p, p.apvts()),
+      presetBar_(p),
       osc_(p.apvts(), "Oscillators / Mixer"), matrix_(p.apvts(), "Distortion Matrix"), filters_(p.apvts(), "Filters"),
       fx_(p.apvts(), "Chord Drive / FX"), master_(p.apvts(), "Master"),
       bottom_(juce::TabbedButtonBar::TabsAtTop), modMatrix_(p.apvts())

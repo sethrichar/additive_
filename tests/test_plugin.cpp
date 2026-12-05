@@ -38,6 +38,7 @@ TEST_CASE("M2: every parameter exists in the APVTS with the table's defaults")
         const auto& d = dsp::kParamDefs[i];
         auto* raw = p.apvts().getRawParameterValue(d.id);
         REQUIRE(raw != nullptr);
+        if (juce::String(d.id) == "output_gain") continue;   // a fresh instance is the levelled Init preset (M13)
         CHECK(raw->load() == Catch::Approx(d.def).margin(1e-5));
     }
 }
@@ -201,4 +202,113 @@ TEST_CASE("M12: the harmonic display reads the matrix — a bypassed matrix show
     auto clipped = ui::HarmonicDisplay::analyse(p);
     CHECK(clipped[2] > -20.0f);           // H3 strong
     CHECK(clipped[1] < clipped[2] - 20.0f); // H2 much weaker than H3 (symmetric clip)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M13: presets
+#include "plugin/PresetMeter.h"
+
+TEST_CASE("M13: every factory preset loads, Init comes first, categories follow SPEC §16, and a fresh instance is Init")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    auto& lib = p.presets();
+    REQUIRE(lib.numFactory() >= 30);
+    CHECK(lib.info(0).name == juce::String(PresetLibrary::kInitName));
+    CHECK(lib.info(0).category == juce::String("Init"));
+    const auto cats = PresetLibrary::categories();
+    int lastRank = -1;
+    std::set<juce::String> names;
+    for (int i = 0; i < lib.numFactory(); ++i)
+    {
+        const auto& inf = lib.info(i);
+        INFO("preset " << inf.name.toStdString());
+        const int rank = cats.indexOf(inf.category);
+        REQUIRE(rank >= 0);
+        CHECK(rank >= lastRank); lastRank = rank;
+        CHECK(names.insert(inf.name).second);                 // unique names
+        REQUIRE(lib.load(i));
+        CHECK(lib.current() == i);
+        CHECK(p.apvts().state.getProperty("presetName").toString() == inf.name);
+    }
+    // the SPEC §16 categories are all represented
+    for (const auto& c : { "Bass", "Lead", "Pad", "Keys", "Pluck", "Drone", "FX" })
+    {
+        bool found = false;
+        for (int i = 0; i < lib.numFactory(); ++i) found |= lib.info(i).category == juce::String(c);
+        CHECK(found);
+    }
+    CHECK(p.getNumPrograms() == 1);                        // presets are not host programs (DECISIONS #66)
+    REQUIRE(lib.load(3));
+    CHECK(p.getProgramName(0) == lib.info(3).name);
+    // Init really is the table defaults (SPEC §16: Osc 1 sine, slots bypassed, filters open, FX off) apart from its level,
+    // and a freshly constructed processor equals it.
+    REQUIRE(lib.load(0));
+    dsp::ParamValues v; p.readParams(v);
+    { AdditiveProcessor fresh; dsp::ParamValues f; fresh.readParams(f); for (size_t i = 0; i < dsp::kNumParams; ++i) CHECK(f[i] == Catch::Approx(v[i]).margin(1e-4)); CHECK(fresh.presets().current() == 0); }
+    for (size_t i = 0; i < dsp::kNumParams; ++i)
+        if (juce::String(dsp::kParamDefs[i].id) != "output_gain") CHECK(v[i] == Catch::Approx(dsp::kParamDefs[i].def).margin(1e-4));
+}
+
+TEST_CASE("M13: preset JSON round-trips the full parameter set, including mod destinations by name")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    auto& lib = p.presets();
+    juce::var preset = juce::JSON::parse(R"({"name":"T","category":"Lead","params":{"osc1_shape":0.5,"mx1_type":"Wavefolder","mx1_bypass":"off","mod1_src":"LFO1","mod1_dst":"f1_cutoff","mod1_amount":0.25,"voice_mode":"Mono"}})");
+    REQUIRE(lib.loadJson(preset, "x", "User"));
+    dsp::ParamValues v; p.readParams(v);
+    CHECK(v[size_t(dsp::P::osc1_shape)] == Catch::Approx(0.5f));
+    CHECK(v[size_t(dsp::P::mx1_type)] == Catch::Approx(5.0f));
+    CHECK(v[size_t(dsp::P::mx1_bypass)] == Catch::Approx(0.0f));
+    CHECK(v[size_t(dsp::P::mod1_src)] == Catch::Approx(4.0f));
+    CHECK(v[size_t(dsp::P::mod1_dst)] == Catch::Approx(float(size_t(dsp::P::f1_cutoff))));
+    CHECK(v[size_t(dsp::P::voice_mode)] == Catch::Approx(1.0f));
+    auto out = lib.toJson("T", "Lead");
+    REQUIRE(lib.load(0));                                  // back to Init
+    REQUIRE(lib.loadJson(out, "T", "Lead"));
+    dsp::ParamValues w; p.readParams(w);
+    for (size_t i = 0; i < dsp::kNumParams; ++i) CHECK(w[i] == Catch::Approx(v[i]).margin(1e-4));
+}
+
+TEST_CASE("M13: user presets save to the user folder, appear after the factory bank, and reload")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("additive_user_presets_test");
+    dir.deleteRecursively();
+    PresetLibrary::userDirOverride() = dir;
+    {
+        AdditiveProcessor p;
+        auto& lib = p.presets();
+        const int nf = lib.numFactory();
+        CHECK(lib.size() == nf);
+        p.apvts().getParameter("osc1_shape")->setValueNotifyingHost(0.75f);
+        REQUIRE(lib.saveUser("Zed Test", "Keys"));
+        CHECK(lib.size() == nf + 1);
+        CHECK(lib.info(nf).name == juce::String("Zed Test"));
+        CHECK(!lib.info(nf).factory);
+        CHECK(lib.current() == nf);
+        CHECK(dir.getChildFile("Zed Test.json").existsAsFile());
+        REQUIRE(lib.load(0));
+        REQUIRE(lib.load(nf));
+        CHECK(p.apvts().getParameter("osc1_shape")->getValue() == Catch::Approx(0.75f));
+        CHECK(p.apvts().state.getProperty("presetName").toString() == juce::String("Zed Test"));
+    }
+    PresetLibrary::userDirOverride() = juce::File();
+    dir.deleteRecursively();
+}
+
+TEST_CASE("M13: every factory preset sits within +-3 dB of the common loudness reference on C2, C3, C4 and a chord, and never clips")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    auto& lib = p.presets();
+    for (int i = 0; i < lib.numFactory(); ++i)
+    {
+        REQUIRE(lib.load(i));
+        const auto m = measurePresetLoudness(p);
+        INFO(lib.info(i).name.toStdString() << ": C2 " << m.relDb[0] << " C3 " << m.relDb[1] << " C4 " << m.relDb[2] << " chord " << m.relDb[3] << " peak " << m.peak);
+        for (float d : m.relDb) CHECK(std::fabs(d - PresetLoudness::kReferenceDb) <= PresetLoudness::kToleranceDb);
+        CHECK(m.peak < 1.0f);
+    }
 }

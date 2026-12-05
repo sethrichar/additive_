@@ -1,0 +1,32 @@
+{
+  "name": "Round Tube Bass",
+  "category": "Bass",
+  "format": 1,
+  "params": {
+    "osc1_shape": 0.5,
+    "osc1_level": 0.6,
+    "sub_level": 0.5,
+    "sub_octave": "-1",
+    "mx1_bypass": 0,
+    "mx1_type": "Tube",
+    "mx1_drive": 14,
+    "mx1_bias": 0.15,
+    "mx1_tone": -0.3,
+    "f1_cutoff": 900,
+    "f1_res": 0.25,
+    "f1_keytrack": 0.5,
+    "env3_amount": 0.45,
+    "env3_attack": 0.002,
+    "env3_decay": 0.35,
+    "env3_sustain": 0.1,
+    "env3_release": 0.2,
+    "env2_attack": 0.002,
+    "env2_decay": 0.4,
+    "env2_sustain": 0.8,
+    "env2_release": 0.25,
+    "voice_mode": "Mono",
+    "glide_time": 0.04,
+    "glide_mode": "Legato Only",
+    "output_gain": -7.199999809265137
+  }
+}

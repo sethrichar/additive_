@@ -1,0 +1,28 @@
+{
+  "name": "Transformer Sub",
+  "category": "Bass",
+  "format": 1,
+  "params": {
+    "osc1_shape": 0.0,
+    "osc1_level": 0.7,
+    "sub_level": 0.6,
+    "sub_octave": "-1",
+    "sub_shape": 0.2,
+    "mx1_bypass": 0,
+    "mx1_type": "Transformer",
+    "mx1_drive": 18,
+    "mx1_tone": -0.5,
+    "f1_cutoff": 400,
+    "f1_res": 0.1,
+    "f1_keytrack": 1.0,
+    "env2_attack": 0.003,
+    "env2_decay": 0.5,
+    "env2_sustain": 0.9,
+    "env2_release": 0.15,
+    "voice_mode": "Mono",
+    "mono_retrigger": 1,
+    "con_low_freq": "60",
+    "con_low_gain": 3,
+    "output_gain": -10.5
+  }
+}

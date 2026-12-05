@@ -122,3 +122,9 @@ r m10_plate_2s        --note 60:0:0.3 --dur 4 $FX --param rv_bypass=0 --param rv
 r m10_plate_8s_dark   --note 48:0:0.3 --dur 9 $FX --param rv_bypass=0 --param rv_mix=0.6 --param rv_decay=8 --param rv_damping=0.8 --param rv_size=0.8
 r m10_spring_boing    --note 60:0:0.1 --dur 3 $FX --param rv_bypass=0 --param rv_mode=1 --param rv_mix=0.7 --param rv_decay=1.5 --param rv_drip=1 --param rv_tension=0.3
 r m10_everything_on   --note 48:0:1 --note 55:0.5:1 --dur 5 $FX --param ch_bypass=0 --param dl_bypass=0 --param dl_mix=0.4 --param rv_bypass=0 --param rv_mix=0.3
+# --- M13: every factory preset (C3 held 2 s, then a C-major chord), loaded from presets/factory/*.json ---
+for f in presets/factory/*.json; do
+  n="$(basename "$f" .json)"
+  r "m13_${n}_C3"    --preset "$f" --note 48:0:2 --dur 3.5
+  r "m13_${n}_chord" --preset "$f" --note 48:0:2 --note 52:0:2 --note 55:0:2 --dur 3.5
+done
