@@ -55,4 +55,13 @@ r m4_selfwarp_pitch      --note 45:0:1 --note 57:1:1 --note 69:2:1 --dur 3.5 --p
 r m4_selfwarp_bias_sweep $B --param mx1_type=11 --param mx1_drive=24 --param mx1_tone=1 --sweep mx1_bias:-1:1:0.25:2.25 --f0 110
 r m4_sag_bloom           --note 45:0:1.5 --note 45:1.8:0.5 --dur 3 --param osc1_shape=0.5 --param osc1_level=0.5 --param env2_velocity=0 --param env2_attack=0.001 --param mx1_bypass=0 --param mx1_type=12 --param mx1_drive=18 --param mx1_tone=-0.5
 r m4_console_chord       --note 48:0:2 --note 55:0:2 --note 60:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.3 --param mx1_bypass=0 --param mx1_type=13 --param mx1_drive=9
+# --- M5: master Console (engaged by default; these isolate it) ---
+C="--note 48:0:2 --note 55:0:2 --note 60:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.3 --param env2_velocity=0"
+r m5_console_bypass     $C --param con_bypass=1
+r m5_console_default    $C
+r m5_console_drive_sweep $C --sweep con_input:0:1:0.25:2.25
+r m5_console_eq_low_boost $C --param con_low_freq=3 --param con_low_gain=10
+r m5_console_eq_mid_cut   $C --param con_mid_freq=4 --param con_mid_gain=-12
+r m5_console_eq_high_air  $C --param con_high_gain=8
+r m5_console_hpf_160      $C --param con_hpf=3
 echo "done: $(ls "$OUT"/*.wav | wc -l | tr -d ' ') files"

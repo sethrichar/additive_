@@ -4,6 +4,12 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.5] — 2026-12-05 — M5 Console module
+- `modules/console/`: reusable class-A transformer-coupled channel — preamp (Input drive is level-compensated: colour, not loudness), HPF Off/50/80/160/300 Hz at 18 dB/oct (3rd-order Butterworth), low shelf Off/35/60/110/220 Hz ±16 dB, mid bell Off/360/700/1.6k/3.2k/4.8k/7.2k Hz ±18 dB (Q 0.75), high shelf 12 kHz ±16 dB, output trim ±24 dB, exact bypass. Gains smoothed / coefficients refreshed on a 16-sample grid; block-split invariant.
+- Master Console section wired into the synth after output gain (always the last tone stage), driven by the `con_*` parameters; engaged by default with low drive and flat EQ.
+- `console_tests`: EQ step frequencies ±5% and gains ±0.5 dB, HPF −3 dB point and 18 dB/oct slope, THD rising with Input, H2 present, bypass null, block-split invariance. README documents drop-in use.
+- Matrix Console type and the master section share one preamp implementation.
+
 ## [v0.4] — 2026-12-05 — M4 Signature and analog types
 - Op-Amp: slew-rate limiting + soft rails; Tone sets the slew rate (1–20 kHz unit-sine corner). Distortion rises with frequency and level.
 - Transformer: low band (< 200 Hz) saturates 4x harder than the rest; light direction-dependent hysteresis.
