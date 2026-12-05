@@ -10,15 +10,22 @@ void Voice::prepare(double baseRate, double procRate, uint32_t seed)
     sub_.setRates(procRate, baseRate * 0.5);
     noise_.seed(seed);
     amp_.setSampleRate(procRate);
-    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_ }) s->setTimeMs(5.0f, procRate);
+    for (auto& e : envs_) e.setSampleRate(procRate);
+    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_ }) s->setTimeMs(5.0f, procRate);
     reset();
 }
 
 void Voice::reset()
 {
     amp_.kill();
+    for (auto& e : envs_) e.kill();
+    envOut_.fill(0.0f);
     released_ = true;
     osc1_.reset(); osc2_.reset(); sub_.reset();
+}
+
+namespace {
+constexpr P kEnvBase[6] = { P::env1_attack, P::env2_attack, P::env3_attack, P::env4_attack, P::env5_attack, P::env6_attack };
 }
 
 ADSR::Settings Voice::envSettings(const ParamValues& p, P first) const noexcept
@@ -48,7 +55,12 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
     note_ = note; velocity_ = velocity; channel_ = channel; order_ = order; released_ = false;
     startGlide(glideFromSemis, double(note), p);
     amp_.set(envSettings(p, P::env2_attack));
-    if (retrigger || !amp_.isActive()) amp_.noteOn(velocity);
+    for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].set(envSettings(p, kEnvBase[i]));
+    if (retrigger || !amp_.isActive())
+    {
+        amp_.noteOn(velocity);
+        for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].noteOn(velocity);
+    }
     if (pb(p, P::osc1_reset)) osc1_.reset();
     if (pb(p, P::osc2_reset)) osc2_.reset();
     const bool fresh = retrigger || !amp_.isActive();
@@ -59,6 +71,7 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
         lvlSub_.snap(pf(p, P::sub_level));
         lvlNoise_.snap(pf(p, P::noise_level));
         shape1_.snap(pf(p, P::osc1_shape)); shape2_.snap(pf(p, P::osc2_shape)); shapeSub_.snap(pf(p, P::sub_shape));
+        driveDepth_.snap(pf(p, P::env1_depth));
     }
     updateControl(p, g);
 }
@@ -67,7 +80,12 @@ void Voice::changeNote(int note, const ParamValues& p, const VoiceShared& g, boo
 {
     note_ = note; released_ = false;
     startGlide(pitchCur_, double(note), p);
-    if (retrigger) { velocity_ = velocity; amp_.set(envSettings(p, P::env2_attack)); amp_.noteOn(velocity); }
+    if (retrigger)
+    {
+        velocity_ = velocity;
+        amp_.set(envSettings(p, P::env2_attack)); amp_.noteOn(velocity);
+        for (int i = 0; i < 6; ++i) if (i != 1) { envs_[size_t(i)].set(envSettings(p, kEnvBase[i])); envs_[size_t(i)].noteOn(velocity); }
+    }
     updateControl(p, g);
 }
 
@@ -75,17 +93,21 @@ void Voice::noteOff()
 {
     released_ = true;
     amp_.noteOff();
+    for (auto& e : envs_) e.noteOff();
 }
 
 void Voice::kill()
 {
     amp_.kill();
+    for (auto& e : envs_) e.kill();
     released_ = true;
 }
 
 void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
 {
     amp_.set(envSettings(p, P::env2_attack));
+    for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].set(envSettings(p, kEnvBase[i]));
+    driveDepth_.setTarget(pf(p, P::env1_depth));
 
     // Glide: linear in semitones, one control interval per tick, exact arrival at the target.
     if (glideSamplesLeft_ > 0)
@@ -128,9 +150,17 @@ void Voice::render(float* out, int n, const ParamValues& p)
         if (osc2On || l2 > 0.0f) s += l2 * osc2_.next(sh2);
         if (subOn)   s += ls * sub_.next(shs);
         if (noiseOn) s += ln * noise_.next(pinkNoise);
+        // ENV1 drive VCA (SPEC §6.2): depth 0 -> constant full level into the matrix.
+        const float e1 = envs_[0].next();
+        const float depth = driveDepth_.next();
+        s *= (1.0f - depth) + depth * e1;
+        // M3 inserts the distortion matrix here.
         s *= amp_.next();
         out[i] += s;
+        envOut_[2] = envs_[2].next(); envOut_[3] = envs_[3].next(); envOut_[4] = envs_[4].next(); envOut_[5] = envs_[5].next();
+        envOut_[0] = e1;
     }
+    envOut_[1] = amp_.output();
 }
 
 } // namespace additive::dsp

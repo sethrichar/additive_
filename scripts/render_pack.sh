@@ -23,4 +23,8 @@ r m1_noise_pink     --note 60:0:2 --dur 2.5 --param osc1_level=0 --param noise_l
 r m1_poly_chord_saw --note 48:0:2 --note 55:0:2 --note 60:0.5:1.5 --note 64:1:1 --dur 3 --param osc1_shape=0.5 --param osc1_level=0.3
 r m1_mono_glide     --note 48:0:1 --note 60:0.5:1 --note 55:1.2:1 --dur 3 --param voice_mode=1 --param glide_time=0.3 --param osc1_shape=0.5
 r m1_two_osc_detune --note 48:0:3 --dur 3.5 --param osc1_shape=0.5 --param osc2_on=1 --param osc2_shape=0.5 --param osc2_fine=7 --param osc1_level=0.4 --param osc2_level=0.4
+# --- M2: envelopes ---
+r m2_env1_drive_depth --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param env1_depth=1 --param env1_attack=0.001 --param env1_decay=0.6 --param env1_sustain=0.2 --param env2_velocity=0
+r m2_amp_env_slow     --note 48:0:1.5 --dur 4 --param osc1_shape=0.25 --param env2_attack=0.8 --param env2_release=1.5 --param env2_velocity=0
+r m2_level_sweep      --note 57:0:2 --dur 2.5 --param env2_velocity=0 --sweep osc1_level:0.05:0.9:0.5:2.0
 echo "done: $(ls "$OUT"/*.wav | wc -l | tr -d ' ') files"

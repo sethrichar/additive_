@@ -117,9 +117,41 @@ void AdditiveProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void AdditiveProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(apvts_.state.getType()))
-            apvts_.replaceState(juce::ValueTree::fromXml(*xml));
+    auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName(apvts_.state.getType())) return;
+    auto tree = juce::ValueTree::fromXml(*xml);
+    const int version = tree.getProperty("stateVersion", 0);
+    migrateState(tree, version);
+    // Any parameter missing from the saved state falls back to its default.
+    for (size_t i = 0; i < dsp::kNumParams; ++i)
+    {
+        const juce::String id(dsp::kParamDefs[i].id);
+        bool found = false;
+        for (const auto& child : tree)
+            if (child.hasType("PARAM") && child.getProperty("id").toString() == id) { found = true; break; }
+        if (!found)
+        {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", id, nullptr);
+            param.setProperty("value", dsp::kParamDefs[i].def, nullptr);
+            tree.appendChild(param, nullptr);
+        }
+    }
+    tree.setProperty("stateVersion", kStateVersion, nullptr);
+    apvts_.replaceState(tree);
+}
+
+// State migrations: bump kStateVersion and add a case here whenever saved state needs translating.
+// Parameter IDs are permanent from v0.2; new parameters are appended and get defaults via the fallback above.
+void AdditiveProcessor::migrateState(juce::ValueTree& tree, int fromVersion)
+{
+    juce::ignoreUnused(tree);
+    switch (fromVersion)
+    {
+        case 0: [[fallthrough]];   // pre-release states: nothing to translate
+        case 1: break;
+        default: break;
+    }
 }
 
 } // namespace additive

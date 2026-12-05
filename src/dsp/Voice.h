@@ -5,6 +5,7 @@
 #include "dsp/Params.h"
 #include "dsp/Oscillator.h"
 #include "dsp/Envelope.h"
+#include <array>
 
 namespace additive::dsp {
 
@@ -41,6 +42,11 @@ public:
     float velocity() const noexcept { return velocity_; }
     uint64_t order() const noexcept { return order_; }
     float ampLevel() const noexcept { return amp_.level(); }
+    // Envelope outputs sampled at the last control tick (for the mod matrix / tests).
+    float env1() const noexcept { return envOut_[0]; }
+    float env3() const noexcept { return envOut_[2]; }
+    float envOut(int i) const noexcept { return envOut_[size_t(i)]; }   // 0..5 = ENV1..ENV6
+    const ADSR& envelope(int i) const noexcept { return i == 1 ? amp_ : envs_[size_t(i)]; }
     double currentPitchSemis() const noexcept { return pitchCur_; }
     double targetPitchSemis() const noexcept { return pitchTarget_; }
     float polyPressure() const noexcept { return polyPressure_; }
@@ -53,7 +59,10 @@ private:
     MorphOsc osc1_, osc2_;
     SubOsc   sub_;
     NoiseGen noise_;
-    ADSR     amp_;
+    ADSR     amp_;                       // ENV2
+    std::array<ADSR, 6> envs_;           // [0]=ENV1 drive, [2]=ENV3 filter, [3..5]=ENV4-6 ([1] unused; amp_ is ENV2)
+    std::array<float, 6> envOut_{};
+    Smoother driveDepth_;
 
     Smoother lvl1_, lvl2_, lvlSub_, lvlNoise_, shape1_, shape2_, shapeSub_;
 
