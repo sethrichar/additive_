@@ -43,4 +43,16 @@ for os in 0 1 2 3; do
 done
 r m3_tone_tilt_tape     $B --param mx1_type=0 --param mx1_drive=12 --sweep mx1_tone:-1:1:0.25:2.25 --f0 110
 r m3_bypass_null        $B --param mx1_bypass=1
+# --- M4: signature and analog types ---
+for t in 3:opamp 4:transformer 10:crossover 11:selfwarp 12:sag 13:console; do
+  idx="${t%%:*}"; name="${t##*:}"
+  r "m4_${name}_A2_drive12" $B --param mx1_type=$idx --param mx1_drive=12 --f0 110
+done
+r m4_opamp_slew_C6       --note 96:0:2 --dur 2.5 --param osc1_shape=0 --param osc1_level=0.5 --param env2_velocity=0 --param mx1_bypass=0 --param mx1_type=3 --param mx1_drive=6 --sweep mx1_tone:1:-1:0.25:2.25 --f0 2093.0
+r m4_transformer_E1      --note 28:0:2 --dur 2.5 --param osc1_shape=0 --param osc1_level=0.5 --param env2_velocity=0 --param mx1_bypass=0 --param mx1_type=4 --param mx1_drive=12 --f0 41.2
+r m4_crossover_tail      --note 45:0:0.5 --dur 3 --param osc1_shape=0 --param osc1_level=0.5 --param env2_velocity=0 --param env2_release=2.0 --param mx1_bypass=0 --param mx1_type=10 --param mx1_drive=12 --param mx1_tone=0.5
+r m4_selfwarp_pitch      --note 45:0:1 --note 57:1:1 --note 69:2:1 --dur 3.5 --param osc1_shape=0 --param osc1_level=0.5 --param env2_velocity=0 --param mx1_bypass=0 --param mx1_type=11 --param mx1_drive=24 --param mx1_tone=1
+r m4_selfwarp_bias_sweep $B --param mx1_type=11 --param mx1_drive=24 --param mx1_tone=1 --sweep mx1_bias:-1:1:0.25:2.25 --f0 110
+r m4_sag_bloom           --note 45:0:1.5 --note 45:1.8:0.5 --dur 3 --param osc1_shape=0.5 --param osc1_level=0.5 --param env2_velocity=0 --param env2_attack=0.001 --param mx1_bypass=0 --param mx1_type=12 --param mx1_drive=18 --param mx1_tone=-0.5
+r m4_console_chord       --note 48:0:2 --note 55:0:2 --note 60:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.3 --param mx1_bypass=0 --param mx1_type=13 --param mx1_drive=9
 echo "done: $(ls "$OUT"/*.wav | wc -l | tr -d ' ') files"

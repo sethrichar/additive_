@@ -12,8 +12,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M1 Voice engine | done (v0.1) |
 | M2 Params/envelopes/state | done (v0.2) |
 | M3 Oversampling + matrix 1–10 | done (v0.3) |
-| M4 Signature/analog types 11–14 | in progress |
-| M5–M14 | not started |
+| M4 Signature/analog types 11–14 | done (v0.4) |
+| M5 Console module | in progress |
+| M6–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -24,8 +25,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M3: own halfband oversampler (2/4/8x, 127-tap Kaiser, stopband < -95 dB), 4-slot distortion matrix (Series / Parallel / 2+2), per-slot drive/bias/tone/mix/output/bypass + H2-H8, DC blocker, tilt tone, static auto-gain table, types Tape / Hard Clip / Tube / Wavefolder / Rectifier / Chebyshev / Sine Shaper / Crush (Op-Amp + Transformer are M4 and currently tanh placeholders). Voice tail flush keeps output block-size invariant with oversampling. 38 tests pass; pack renders/v0.3 (33 files). Tag v0.3.
 
+- M4: Op-Amp (slew-rate limit, Tone = slew), Transformer (LF-first saturation + light hysteresis), Crossover (dead zone, Drive = gap, Tone = softness), Self-Warp (self phase modulation in a short delay line; Drive = depth, Tone = modulator LP, Bias = asymmetry), Sag (envelope-lowered clip threshold, Tone = recovery), Console type (console module preamp nonlinearity). 60 s random-parameter fuzz passes. 44 tests pass; pack renders/v0.4 (46 files). Tag v0.4.
+
 ## Next
-- M4: Op-Amp (slew-rate limited, THD rises with frequency), Transformer (LF saturation + hysteresis, THD rises at LF), Crossover (dead-zone distortion, THD rises as level falls), Self-Warp (feedback-modulated shaper), Sag (dynamic clip threshold with recovery on Tone), Console-type (hooks the console module; module itself is M5). Fuzz render test (60 s random params, no NaN/blow-up).
+- M5: console module (`modules/console/`): input transformer → class-A stage → output transformer preamp (extend the M4 preamp), 3-band EQ with inductor-style mid, HPF, output; the plugin's master Console section (`con_*` params) wired after the FX chain; acceptance per BUILD_PLAN M5.
 
 ## Open questions
 - See BLOCKERS.md.

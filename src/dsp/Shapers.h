@@ -1,7 +1,8 @@
 #pragma once
 // Distortion types (SPEC §7.4). Each type is a per-sample function with a small per-slot state.
-// Types 11-13 (signature) and 14 (Console) are stubs until M4/M5; they must still be bounded.
+// Type 14 (Console) uses the console module's preamp nonlinearity (full channel lands at M5).
 #include "dsp/Common.h"
+#include "console/Console.h"
 #include <array>
 
 namespace additive::dsp {
@@ -19,14 +20,17 @@ struct ShaperState
     float chebPeak = 0.0f; int chebHold = 0;
     // Crush sample-hold
     float crushHold = 0.0f; int crushCount = 0;
-    // Op-Amp slew limiter
+    // Op-Amp slew limiter output
     float slewY = 0.0f;
-    // Transformer memory
-    float xfLow = 0.0f, xfHyst = 0.0f;
+    // Transformer: LF band and previous LF value (hysteresis direction)
+    float xfLow = 0.0f, xfPrevLow = 0.0f;
     // Sag envelope follower
     float sagEnv = 0.0f;
-    // Self-Warp delay line (short)
-    std::array<float, 64> warpBuf{}; int warpPos = 0; float warpLp = 0.0f;
+    // Self-Warp: short delay line (proc-rate samples), modulator pre-filter
+    static constexpr int kWarp = 512;
+    std::array<float, kWarp> warpBuf{}; int warpPos = 0; float warpLp = 0.0f;
+    // Console preamp
+    console::PreampState consoleSt;
     void reset() noexcept { *this = ShaperState{}; }
 };
 
@@ -49,12 +53,23 @@ constexpr bool toneIsTilt(DistType t) noexcept
     switch (t)
     {
         case DistType::OpAmp: case DistType::Chebyshev: case DistType::Crush: case DistType::Rectifier:
-        case DistType::Crossover: case DistType::SelfWarp: case DistType::Sag: return false;
-        default: return true;
+        case DistType::Crossover: case DistType::SelfWarp: case DistType::Sag:
+            return false;
+        case DistType::Tape: case DistType::HardClip: case DistType::Tube: case DistType::Transformer:
+        case DistType::Wavefolder: case DistType::SineShaper: case DistType::Console: case DistType::Count:
+        default:
+            return true;
     }
 }
-// Whether drive is applied as pre-gain (false for Chebyshev, which uses it as intensity).
-constexpr bool driveIsPreGain(DistType t) noexcept { return t != DistType::Chebyshev; }
+// Whether drive is applied as pre-gain. False where Drive has its own meaning:
+// Chebyshev = intensity, Crossover = gap width, Self-Warp = modulation depth.
+constexpr bool driveIsPreGain(DistType t) noexcept
+{
+    return t != DistType::Chebyshev && t != DistType::Crossover && t != DistType::SelfWarp;
+}
+// Whether Bias is added to the input as a DC offset (false for Self-Warp, where Bias = asymmetry
+// of the self-modulation and is read from ShaperParams instead).
+constexpr bool biasIsOffset(DistType t) noexcept { return t != DistType::SelfWarp; }
 
 // Auto-gain compensation (linear) for `type` at `driveDb`, measured once per process with a 0.5-peak sine.
 float autoGainCompensation(DistType type, float driveDb) noexcept;

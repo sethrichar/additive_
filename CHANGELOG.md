@@ -4,6 +4,15 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.4] — 2026-12-05 — M4 Signature and analog types
+- Op-Amp: slew-rate limiting + soft rails; Tone sets the slew rate (1–20 kHz unit-sine corner). Distortion rises with frequency and level.
+- Transformer: low band (< 200 Hz) saturates 4x harder than the rest; light direction-dependent hysteresis.
+- Crossover (signature): class-B dead zone; Drive = gap width, Tone = hard→soft gap. Gets dirtier as the signal gets quieter.
+- Self-Warp (signature): self phase modulation through a short delay line; Drive = depth (≤ 400 µs), Tone = modulator pre-filter, Bias = asymmetry.
+- Sag (signature): envelope follower lowers the clip threshold (20 ms attack); Tone = recovery 50 ms – 2 s.
+- Console: the console module's preamp nonlinearity (input transformer → class-A → output transformer) as a matrix type; `console::preampSample` lives in `modules/console/`.
+- Tests: frequency-dependent THD (Op-Amp, Transformer), level-dependent THD (Crossover), pitch-dependent sidebands + bias asymmetry (Self-Warp), sag/recovery timing (Sag), even harmonics (Console), 60 s random-parameter fuzz (no NaN / blow-up).
+
 ## [v0.3] — 2026-12-05 — M3 Oversampling + distortion matrix
 - Own halfband polyphase oversampler (2x/4x/8x), 127-tap Kaiser design: passband ripple < 0.05 dB, stopband < -95 dB; voices render at the oversampled rate and are decimated per voice.
 - 4-slot distortion matrix: Series / Parallel / 2+2 routing, per-slot Type / Drive / Bias / Tone / Mix / Output / Bypass and H2–H8 weights, 5 Hz DC blocker, ±6 dB tilt Tone, static auto-gain compensation, exact bypass null.
