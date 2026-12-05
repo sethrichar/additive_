@@ -130,10 +130,10 @@ void Interpolator::process(const float* in, float* out, int nBase) noexcept
 int oversamplingLatencyBase(int factor) noexcept
 {
     // Each halfband stage delays by (kLength-1)/2 samples at its input rate; summed in base-rate samples.
-    const int M = (HalfbandFilter::kLength - 1) / 2;   // 63
-    int latency = 0; int f = factor;
-    while (f > 1) { latency += M / f; f /= 2; }       // integer approximation
-    return latency;
+    const double M = double((HalfbandFilter::kLength - 1) / 2);   // 63
+    double latency = 0.0; int f = factor;
+    while (f > 1) { latency += M / double(f); f /= 2; }
+    return int(latency + 0.5);
 }
 
 } // namespace additive::dsp

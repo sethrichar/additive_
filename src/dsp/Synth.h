@@ -47,7 +47,7 @@ private:
     int  findFreeVoice() const noexcept;
     int  stealVoice() const noexcept;
     bool glideApplies(bool legato) const noexcept;
-    void renderChunk(float* outL, float* outR, int n);
+    void renderChunk(float* outL, float* outR, int n, const float* scL, const float* scR);
     console::Params consoleParams() const noexcept;
 
     double sampleRate_ = 48000.0, procRate_ = 48000.0;
@@ -58,6 +58,8 @@ private:
     ParamValues params_{};
     VoiceShared shared_;
     std::array<Voice, kMaxVoices> voices_;
+    Voice thruVoice_;                  // External In "Thru" (SPEC §6.4): always on, outside the allocator
+    bool thruStarted_ = false;
 
     // Mono/legato note stack (most recent last).
     std::array<uint8_t, 128> heldNotes_{};
@@ -66,6 +68,8 @@ private:
     double lastNoteSemis_ = -1.0;     // for glide "from"
 
     std::vector<float> mixBuf_;        // base-rate mono mix
+    std::vector<float> extMono_, extOs_;   // sidechain: base-rate mono, then upsampled to the proc rate
+    Interpolator extUp_;
     Smoother outGain_;
     console::Console console_;         // master Console: always the last tone stage (SPEC §12.4)
 };

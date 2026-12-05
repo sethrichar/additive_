@@ -40,19 +40,6 @@ void MatrixSlot::snapParams()
     for (auto* s : { &drive_, &bias_, &tone_, &mix_, &out_ }) s->snap(s->target);
 }
 
-inline float MatrixSlot::process(float x) noexcept
-{
-    if (bypass_) return x;
-    const float driveDb = drive_.next(), bias = bias_.next(), tone = tone_.next(), mix = mix_.next(), outG = out_.next();
-    sp_.driveDb = driveDb; sp_.tone = tone; sp_.bias = bias;
-    const float g = driveIsPreGain(type_) ? dbToGain(driveDb) : 1.0f;
-    float y = shapeSample(type_, x * g + (biasIsOffset(type_) ? bias : 0.0f), sp_, state_);
-    y = dcBlock(y);
-    if (toneIsTilt(type_)) y = tilt(y, tone);
-    if (autoGain_) y *= autoGainCompensation(type_, driveDb);
-    return (x + mix * (y - x)) * outG;
-}
-
 // ---- matrix -------------------------------------------------------------------
 
 void Matrix::prepare(double procRate, double baseRate)
@@ -79,41 +66,6 @@ void Matrix::snapParams()
 {
     for (auto* s : { &inTrim_, &outTrim_, &dry_, &balance_ }) s->snap(s->target);
     for (auto& s : slots_) s.snapParams();
-}
-
-void Matrix::process(float* buf, int n) noexcept
-{
-    const bool allBypassed = slots_[0].bypassed() && slots_[1].bypassed() && slots_[2].bypassed() && slots_[3].bypassed();
-    for (int i = 0; i < n; ++i)
-    {
-        const float inG = inTrim_.next(), outG = outTrim_.next(), dry = dry_.next(), bal = balance_.next();
-        const float x = buf[i] * inG;
-        float y;
-        if (allBypassed && routing_ != 1)
-            y = x;                                   // exact passthrough (bypass nulls)
-        else switch (routing_)
-        {
-            default:
-            case 0: // Series 1 -> 2 -> 3 -> 4
-                y = slots_[3].process(slots_[2].process(slots_[1].process(slots_[0].process(x))));
-                break;
-            case 1: // Parallel: lanes summed (each slot's Output sets its lane level) + dry
-            {
-                float sum = dry * x;
-                for (auto& s : slots_) if (!s.bypassed()) sum += s.process(x);
-                y = sum;
-                break;
-            }
-            case 2: // 2+2: lane A = 1 -> 2, lane B = 3 -> 4, balanced
-            {
-                const float a = slots_[1].process(slots_[0].process(x));
-                const float b = slots_[3].process(slots_[2].process(x));
-                y = a * std::min(1.0f, 1.0f - bal) + b * std::min(1.0f, 1.0f + bal);
-                break;
-            }
-        }
-        buf[i] = y * outG;
-    }
 }
 
 } // namespace additive::dsp

@@ -1,5 +1,6 @@
 #include "plugin/PluginProcessor.h"
 #include "ui/PluginEditor.h"
+#include <cstring>
 
 namespace additive {
 
@@ -28,6 +29,16 @@ void AdditiveProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     synth_.prepare(sampleRate, samplesPerBlock);
     midiScratch_.clear();
     midiScratch_.reserve(4096);
+    scL_.assign(size_t(samplesPerBlock) + 64, 0.0f); scR_.assign(size_t(samplesPerBlock) + 64, 0.0f);
+    // Latency = the per-voice decimator chain (and the sidechain interpolator, which matches it).
+    reportedOs_ = synth_.oversampling();
+    setLatencySamples(dsp::oversamplingLatencyBase(reportedOs_));
+}
+
+void AdditiveProcessor::handleAsyncUpdate()
+{
+    reportedOs_ = synth_.oversampling();
+    setLatencySamples(dsp::oversamplingLatencyBase(reportedOs_));
 }
 
 void AdditiveProcessor::releaseResources()
@@ -89,7 +100,13 @@ void AdditiveProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     if (getBusCount(true) > 0 && getBus(true, 0)->isEnabled())
     {
         auto sc = getBusBuffer(buffer, true, 0);
-        if (sc.getNumChannels() > 0) { scL = sc.getReadPointer(0); scR = sc.getReadPointer(sc.getNumChannels() > 1 ? 1 : 0); }
+        // The sidechain shares channels with the output in the host's buffer, so copy it out before rendering.
+        if (sc.getNumChannels() > 0 && n <= int(scL_.size()))
+        {
+            std::memcpy(scL_.data(), sc.getReadPointer(0), sizeof(float) * size_t(n));
+            std::memcpy(scR_.data(), sc.getReadPointer(sc.getNumChannels() > 1 ? 1 : 0), sizeof(float) * size_t(n));
+            scL = scL_.data(); scR = scR_.data();
+        }
     }
 
     auto out = getBusBuffer(buffer, false, 0);
@@ -97,6 +114,7 @@ void AdditiveProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     float* outR = out.getNumChannels() > 1 ? out.getWritePointer(1) : nullptr;
 
     synth_.process(outL, outR, n, scL, scR, midiScratch_.data(), int(midiScratch_.size()), tr);
+    if (synth_.oversampling() != reportedOs_) triggerAsyncUpdate();   // latency changed: tell the host off-thread
     if (outR == nullptr && out.getNumChannels() == 1) { /* mono out: L already written */ }
 
     // Clear any extra output channels the host may have given us.

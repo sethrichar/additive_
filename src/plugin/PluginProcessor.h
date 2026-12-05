@@ -6,7 +6,7 @@
 
 namespace additive {
 
-class AdditiveProcessor : public juce::AudioProcessor
+class AdditiveProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     AdditiveProcessor();
@@ -47,6 +47,9 @@ private:
     dsp::ParamValues values_{};
     dsp::Synth synth_;
     std::vector<dsp::MidiEvent> midiScratch_;   // preallocated in prepareToPlay
+    std::vector<float> scL_, scR_;             // sidechain copy: the host's buffer aliases it with the output
+    int reportedOs_ = 0;                        // oversampling factor the host latency was computed for
+    void handleAsyncUpdate() override;          // reports latency on the message thread after an OS change
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AdditiveProcessor)
 };

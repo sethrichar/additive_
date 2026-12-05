@@ -6,6 +6,7 @@
 //                   [--analyze-from sec] [--analyze-len sec] [--f0 hz] [--harmonics 32]
 //                   [--var-blocks seed]   (randomised block sizes, for block-size invariance tests)
 //                   [--sweep id:from:to:startSec:endSec]   (linear parameter automation, per block)
+//                   [--ext-sine Hz:level]                 (feed a sine into the sidechain bus, for External In)
 //
 // Exit code 0 on success. Non-finite output exits 2 (and is reported in JSON).
 
@@ -29,7 +30,7 @@ static void usage()
 {
     std::cerr << "additive_render --out file.wav [--json out.json] [--sr Hz] [--block N] [--dur s]\n"
                  "  [--note N:start:len[:vel]]... [--midi file.mid] [--param id=value]... [--preset file.xml]\n"
-                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1]\n";
+                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1] [--ext-sine Hz:level]\n";
 }
 
 int main(int argc, char** argv)
@@ -39,6 +40,7 @@ int main(int argc, char** argv)
     juce::String outPath, jsonPath, midiPath, presetPath;
     double sr = 48000.0, dur = 2.0, analyzeFrom = -1.0, analyzeLen = -1.0, f0 = 0.0;
     int block = 512, numHarm = 32; unsigned varSeed = 0; bool varBlocks = false;
+    double extHz = 0.0; float extLevel = 0.5f;
     std::vector<NoteSpec> notes;
     std::vector<std::pair<juce::String, float>> params;
     std::vector<SweepSpec> sweeps;
@@ -59,6 +61,7 @@ int main(int argc, char** argv)
         else if (a == "--f0") f0 = next().getDoubleValue();
         else if (a == "--harmonics") numHarm = next().getIntValue();
         else if (a == "--var-blocks") { varBlocks = true; varSeed = unsigned(next().getIntValue()); }
+        else if (a == "--ext-sine") { auto t = juce::StringArray::fromTokens(next(), ":", ""); if (t.size() < 2) { usage(); return 1; } extHz = t[0].getDoubleValue(); extLevel = t[1].getFloatValue(); }
         else if (a == "--note")
         {
             auto t = juce::StringArray::fromTokens(next(), ":", "");
@@ -85,6 +88,7 @@ int main(int argc, char** argv)
     additive::AdditiveProcessor proc;
     proc.setPlayConfigDetails(0, 2, sr, block);
     proc.setRateAndBufferSizeDetails(sr, block);
+    if (extHz > 0.0) proc.getBus(true, 0)->enable();   // sidechain shares the block buffer's channels with the output
 
     if (presetPath.isNotEmpty())
     {
@@ -157,6 +161,12 @@ int main(int argc, char** argv)
         }
         juce::AudioBuffer<float> sub(blockBuf.getArrayOfWritePointers(), 2, 0, n);
         sub.clear();
+        if (extHz > 0.0)
+            for (int i = 0; i < n; ++i)
+            {
+                const float v = extLevel * float(std::sin(2.0 * juce::MathConstants<double>::pi * extHz * double(pos + i) / sr));
+                sub.setSample(0, i, v); sub.setSample(1, i, v);
+            }
         proc.processBlock(sub, midi);
         for (int ch = 0; ch < 2; ++ch)
         {

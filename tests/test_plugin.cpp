@@ -2,7 +2,9 @@
 #include <catch2/catch_approx.hpp>
 #include "plugin/PluginProcessor.h"
 #include "dsp/Params.h"
+#include "dsp/Oversampler.h"
 #include <random>
+#include <cmath>
 
 using namespace additive;
 
@@ -96,4 +98,29 @@ TEST_CASE("M2: parameter IDs are unique and append-only sentinel count")
     CHECK(ids.size() == dsp::kNumParams);
     // The count is frozen at v0.2; appending is allowed, removing or reordering is not.
     CHECK(dsp::kNumParams >= 291);   // 291 at v0.2
+}
+
+TEST_CASE("M7: the sidechain bus enables, Thru mode renders it with no notes, and latency is reported")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    p.setPlayConfigDetails(0, 2, 48000.0, 256);
+    REQUIRE(p.getBusCount(true) == 1);
+    REQUIRE(p.getBus(true, 0)->enable());
+    p.prepareToPlay(48000.0, 256);
+    CHECK(p.getLatencySamples() == dsp::oversamplingLatencyBase(p.synth().oversampling()));
+    auto* mode = p.apvts().getParameter("ext_mode"); auto* lvl = p.apvts().getParameter("ext_level");
+    REQUIRE(mode); REQUIRE(lvl);
+    mode->setValueNotifyingHost(1.0f); lvl->setValueNotifyingHost(1.0f);
+    juce::AudioBuffer<float> buf(2, 256); juce::MidiBuffer midi;
+    double peak = 0.0;
+    for (int blk = 0; blk < 60; ++blk)
+    {
+        for (int i = 0; i < 256; ++i) { const float v = 0.5f * std::sin(float(2.0 * juce::MathConstants<double>::pi * 220.0 * double(blk * 256 + i) / 48000.0)); buf.setSample(0, i, v); buf.setSample(1, i, v); }
+        p.processBlock(buf, midi);
+        if (blk > 30) for (int i = 0; i < 256; ++i) { REQUIRE(std::isfinite(buf.getSample(0, i))); peak = std::max(peak, double(std::fabs(buf.getSample(0, i)))); }
+    }
+    INFO("peak " << peak);
+    CHECK(peak > 0.1);
+    p.releaseResources();
 }

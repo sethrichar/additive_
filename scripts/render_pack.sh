@@ -76,3 +76,14 @@ r m6_married_fifth      $F --param flt_married=1 --param flt_offset=7 --param f1
 r m6_env3_pluck         --note 45:0:0.3 --note 45:0.6:0.3 --note 45:1.2:0.3 --dur 2 --param osc1_shape=0.5 --param osc1_level=0.5 --param env2_velocity=0 --param f1_cutoff=150 --param f1_res=0.7 --param env3_amount=0.5 --param env3_attack=0.001 --param env3_decay=0.25 --param env3_sustain=0
 r m6_keytrack_chord     --note 36:0:2 --note 48:0:2 --note 60:0:2 --note 72:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.3 --param env2_velocity=0 --param f1_cutoff=400 --param f1_res=0.8 --param f1_keytrack=1
 echo "done: $(ls "$OUT"/*.wav | wc -l | tr -d ' ') files"
+# --- M7: feedback + external in ---
+r m7_fb_off          --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param mx1_type=1 --param mx1_drive=12 --param mx1_bypass=0 --param env2_velocity=0
+r m7_fb_50_postdist  --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param mx1_type=1 --param mx1_drive=12 --param mx1_bypass=0 --param env2_velocity=0 --param fb_amount=0.5 --param fb_tap=0
+r m7_fb_90_postfilt  --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param mx1_type=1 --param mx1_drive=12 --param mx1_bypass=0 --param env2_velocity=0 --param fb_amount=0.9 --param fb_tap=1 --param f1_cutoff=2000 --param f1_res=0.6
+r m7_fb_110_runaway  --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param env2_velocity=0 --param fb_amount=1.1 --param fb_tap=1
+r m7_fb_110_inverted --note 48:0:2 --dur 2.5 --param osc1_shape=0.5 --param env2_velocity=0 --param fb_amount=1.1 --param fb_tap=1 --param fb_invert=1
+r m7_fb_tone_sweep   --note 48:0:3 --dur 3.5 --param osc1_shape=0.5 --param env2_velocity=0 --param fb_amount=0.95 --param fb_tap=1 --sweep fb_tone:-1:1:0.5:3
+r m7_fb_amount_sweep --note 36:0:3 --dur 3.5 --param osc1_shape=0.5 --param env2_velocity=0 --param fb_tap=1 --sweep fb_amount:0:1.1:0.2:3
+r m7_ext_thru_sine   --dur 2 --ext-sine 110:0.5 --param ext_mode=1 --param ext_level=1 --param mx1_type=2 --param mx1_drive=24 --param mx1_bypass=0 --param f1_cutoff=1500 --param f1_res=0.5 --f0 110
+r m7_ext_pervoice    --note 60:0.3:1 --dur 2 --ext-sine 110:0.5 --param ext_mode=0 --param ext_level=1 --param osc1_level=0 --param env2_attack=0.2 --param env2_release=0.3 --f0 110
+r m7_ext_pervoice_mix --note 48:0.2:1.5 --dur 2.2 --ext-sine 110:0.4 --param ext_mode=0 --param ext_level=0.7 --param osc1_shape=0.5 --param osc1_level=0.5 --param fb_amount=0.6 --param fb_tap=1

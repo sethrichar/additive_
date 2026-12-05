@@ -4,6 +4,14 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.7] — 2026-12-05 — M7 Feedback + External In
+- Per-voice feedback loop with a true 1-sample delay at the oversampled rate: tap Post-Distortion / Post-Filter, 5 Hz DC blocker, ±6 dB tilt tone, soft limiter, polarity invert, Amount 0–110 %; a second soft limiter on the mixer sum (unity below 1.0) keeps the voice under +6 dBFS when the loop runs away.
+- The voice chain now runs per sample (mixer → ENV1 VCA → matrix → filters → amp), `Matrix::processSample` added.
+- Sidechain input bus wired into the engine (mono sum, upsampled to the processing rate once per block). External In **Per-Voice** feeds every active voice (gated by its envelopes); **Thru** runs the sidechain through a dedicated always-on voice with ENV1/ENV2 bypassed, no notes needed.
+- Oversampling latency reported to the host (0/32/47/55 samples for 1/2/4/8×), updated off-thread when the factor changes.
+- Render CLI: `--ext-sine Hz:level` feeds a sine into the sidechain bus.
+- Tests: 110 % feedback bounded (< +6 dBFS, no DC, finite) across tap/tone/polarity and into a self-oscillating filter; 0 % nulls; Thru with no notes (level ±6 dB, 220 Hz dominant); Per-Voice gating; block-size invariance with feedback + ext; latency table; plugin sidechain bus + Thru + latency. Fuzz now randomises feedback/ext settings with a live sidechain.
+
 ## [v0.6] — 2026-12-05 — M6 Filters
 - Filter 1 "Scream": zero-delay-feedback 2-pole SVF with a diode limiter in the resonance feedback (Newton-solved per sample), LP 12 dB / HP 12 dB / BP, Drive 0–24 dB, resonance 0–1.2 with self-oscillation above 1.0 (seeded by −114 dBFS noise), key track, ENV3 amount.
 - Filter 2 "Shape": clean ZDF SVF, HP / BP / LP / Notch, resonance capped (Q ≤ 10, never self-oscillates), Drive, key track.
