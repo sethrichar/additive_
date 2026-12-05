@@ -25,6 +25,11 @@ void Voice::setOversampling(int factor)
     for (auto& e : envs_) e.setSampleRate(procRate_);
     for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_ }) s->setTimeMs(5.0f, procRate_);
     matrix_.prepare(procRate_, baseRate_);
+    f1_.prepare(procRate_); f2_.prepare(procRate_);
+    // Cutoff smoothing runs at the control-tick rate (one step per kControlInterval base samples).
+    f1Oct_.setTimeMs(5.0f, baseRate_ / double(kControlInterval));
+    f2Oct_.setTimeMs(5.0f, baseRate_ / double(kControlInterval));
+    fltBal_.setTimeMs(5.0f, procRate_);
     decim_.setFactor(osFactor_);
 }
 
@@ -35,6 +40,7 @@ void Voice::reset()
     envOut_.fill(0.0f);
     released_ = true;
     osc1_.reset(); osc2_.reset(); sub_.reset();
+    f1_.reset(); f2_.reset();
 }
 
 namespace {
@@ -90,8 +96,11 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
         matrix_.reset();
         matrix_.setParams(p);
         matrix_.snapParams();
+        f1_.reset(); f2_.reset();
+        fltBal_.snap(pf(p, P::flt_balance));
     }
     updateControl(p, g);
+    if (fresh) updateFilters(p, true);     // snap cutoffs/coefficients: no ramp from the previous note
 }
 
 void Voice::changeNote(int note, const ParamValues& p, const VoiceShared& g, bool retrigger, float velocity)
@@ -152,6 +161,30 @@ void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
     lvlSub_.setTarget(pf(p, P::sub_level));
     lvlNoise_.setTarget(pf(p, P::noise_level));
     shape1_.setTarget(pf(p, P::osc1_shape)); shape2_.setTarget(pf(p, P::osc2_shape)); shapeSub_.setTarget(pf(p, P::sub_shape));
+    updateFilters(p, false);
+}
+
+// ENV3 at +-100% sweeps up to this many octaves (the full 20 Hz .. 20 kHz range is ~10).
+static constexpr double kEnv3Octaves = 10.0;
+
+void Voice::updateFilters(const ParamValues& p, bool snap)
+{
+    // Key track is relative to C4 (MIDI 60) and follows the glided pitch (no bend).
+    const double keyOct = (pitchCur_ - 60.0) / 12.0;
+    const bool married = pb(p, P::flt_married);
+    double f1Oct = std::log2(double(pf(p, P::f1_cutoff)))
+                 + double(pf(p, P::f1_keytrack)) * keyOct
+                 + double(envOut_[2]) * double(pf(p, P::env3_amount)) * kEnv3Octaves;
+    // Married: F1's knob, key track and ENV3 drive both filters; F2 Cutoff becomes a semitone offset.
+    double f2Oct = married ? f1Oct + double(pf(p, P::flt_offset)) / 12.0
+                           : std::log2(double(pf(p, P::f2_cutoff))) + double(pf(p, P::f2_keytrack)) * keyOct;
+    if (snap) { f1Oct_.snap(float(f1Oct)); f2Oct_.snap(float(f2Oct)); }
+    else      { f1Oct_.setTarget(float(f1Oct)); f2Oct_.setTarget(float(f2Oct)); f1Oct_.next(); f2Oct_.next(); }
+    const int ramp = snap ? 0 : kControlInterval * osFactor_;
+    f1_.setControl(std::exp2(double(f1Oct_.value)), pf(p, P::f1_res), pf(p, P::f1_drive), F1Mode(pi(p, P::f1_mode)), ramp);
+    f2_.setControl(std::exp2(double(f2Oct_.value)), pf(p, P::f2_res), pf(p, P::f2_drive), F2Mode(pi(p, P::f2_mode)), ramp);
+    fltRouting_ = pi(p, P::flt_routing);
+    fltBal_.setTarget(pf(p, P::flt_balance));
 }
 
 void Voice::render(float* out, int nBase, const ParamValues& p)
@@ -195,10 +228,25 @@ void Voice::render(float* out, int nBase, const ParamValues& p)
     envOut_[1] = amp_.output();
     // 2. Distortion matrix (proc rate, in place)
     matrix_.process(buf, alive);
-    // 3. ENV2 amp VCA (M6 adds the filters after this); dead region is exact silence
+    // 3. Filters: Series F1 -> F2 / Series F2 -> F1 / Parallel with balance
+    switch (fltRouting_)
+    {
+        default:
+        case 0: for (int i = 0; i < alive; ++i) { fltBal_.next(); buf[i] = f2_.process(f1_.process(buf[i])); } break;
+        case 1: for (int i = 0; i < alive; ++i) { fltBal_.next(); buf[i] = f1_.process(f2_.process(buf[i])); } break;
+        case 2:
+            for (int i = 0; i < alive; ++i)
+            {
+                const float bal = fltBal_.next();
+                const float a = f1_.process(buf[i]), b = f2_.process(buf[i]);
+                buf[i] = a * std::min(1.0f, 1.0f - bal) + b * std::min(1.0f, 1.0f + bal);
+            }
+            break;
+    }
+    // 4. ENV2 amp VCA; dead region is exact silence
     for (int i = 0; i < alive; ++i) buf[i] *= amp[i];
     for (int i = alive; i < n; ++i) buf[i] = 0.0f;
-    // 4. Decimate to base rate and accumulate
+    // 5. Decimate to base rate and accumulate
     float* base = baseBuf_.data();
     decim_.process(buf, base, nBase);
     for (int i = 0; i < nBase; ++i) out[i] += base[i];

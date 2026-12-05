@@ -64,4 +64,15 @@ r m5_console_eq_low_boost $C --param con_low_freq=3 --param con_low_gain=10
 r m5_console_eq_mid_cut   $C --param con_mid_freq=4 --param con_mid_gain=-12
 r m5_console_eq_high_air  $C --param con_high_gain=8
 r m5_console_hpf_160      $C --param con_hpf=3
+# --- M6: filters ---
+F="--note 45:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.5 --param env2_velocity=0"
+r m6_f1_lp_sweep        $F --param f1_res=0.6 --sweep f1_cutoff:150:12000:0.25:2.25
+r m6_f1_scream_res      $F --param f1_cutoff=800 --param f1_res=1.05 --param f1_drive=12
+r m6_f1_selfosc_track   --note 36:0:0.5 --note 48:0.5:0.5 --note 60:1:0.5 --note 72:1.5:0.5 --dur 2.5 --param osc1_level=0 --param f1_cutoff=261.63 --param f1_res=1.2 --param f1_keytrack=1 --param f1_mode=2 --param env2_velocity=0
+r m6_f1_hp_sweep        $F --param f1_mode=1 --param f1_res=0.5 --sweep f1_cutoff:100:8000:0.25:2.25
+r m6_f2_notch_sweep     $F --param f2_mode=3 --param f2_res=0.8 --sweep f2_cutoff:200:8000:0.25:2.25
+r m6_f2_bp_res          $F --param f2_mode=1 --param f2_cutoff=1200 --param f2_res=1.0 --param f2_drive=12
+r m6_married_fifth      $F --param flt_married=1 --param flt_offset=7 --param f1_res=0.9 --param f2_mode=1 --param f2_res=0.9 --param flt_routing=2 --sweep f1_cutoff:100:6000:0.25:2.25
+r m6_env3_pluck         --note 45:0:0.3 --note 45:0.6:0.3 --note 45:1.2:0.3 --dur 2 --param osc1_shape=0.5 --param osc1_level=0.5 --param env2_velocity=0 --param f1_cutoff=150 --param f1_res=0.7 --param env3_amount=0.5 --param env3_attack=0.001 --param env3_decay=0.25 --param env3_sustain=0
+r m6_keytrack_chord     --note 36:0:2 --note 48:0:2 --note 60:0:2 --note 72:0:2 --dur 2.5 --param osc1_shape=0.5 --param osc1_level=0.3 --param env2_velocity=0 --param f1_cutoff=400 --param f1_res=0.8 --param f1_keytrack=1
 echo "done: $(ls "$OUT"/*.wav | wc -l | tr -d ' ') files"

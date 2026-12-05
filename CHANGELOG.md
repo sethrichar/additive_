@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.6] — 2026-12-05 — M6 Filters
+- Filter 1 "Scream": zero-delay-feedback 2-pole SVF with a diode limiter in the resonance feedback (Newton-solved per sample), LP 12 dB / HP 12 dB / BP, Drive 0–24 dB, resonance 0–1.2 with self-oscillation above 1.0 (seeded by −114 dBFS noise), key track, ENV3 amount.
+- Filter 2 "Shape": clean ZDF SVF, HP / BP / LP / Notch, resonance capped (Q ≤ 10, never self-oscillates), Drive, key track.
+- Routing Series F1→F2 / F2→F1 / Parallel with balance; Married mode (F2 Cutoff → ±48 st offset, F1 key track and ENV3 drive both); cutoffs clamped below 0.45× the processing rate.
+- Cutoffs smoothed in octaves at the control rate with per-sample coefficient interpolation: sweeps are zipper-free (test).
+- Tests: slopes/modes, self-oscillation + keyboard tracking (±15 cents C2–C6), F2 decay at max resonance, key track doubling, Married offset across a sweep, routings, cutoff-sweep zipper; the 60 s fuzz now covers extreme filter settings.
+
 ## [v0.5] — 2026-12-05 — M5 Console module
 - `modules/console/`: reusable class-A transformer-coupled channel — preamp (Input drive is level-compensated: colour, not loudness), HPF Off/50/80/160/300 Hz at 18 dB/oct (3rd-order Butterworth), low shelf Off/35/60/110/220 Hz ±16 dB, mid bell Off/360/700/1.6k/3.2k/4.8k/7.2k Hz ±18 dB (Q 0.75), high shelf 12 kHz ±16 dB, output trim ±24 dB, exact bypass. Gains smoothed / coefficients refreshed on a 16-sample grid; block-split invariant.
 - Master Console section wired into the synth after output gain (always the last tone stage), driven by the `con_*` parameters; engaged by default with low drive and flat EQ.

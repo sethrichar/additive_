@@ -14,8 +14,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M3 Oversampling + matrix 1–10 | done (v0.3) |
 | M4 Signature/analog types 11–14 | done (v0.4) |
 | M5 Console module | done (v0.5) |
-| M6 Filters | in progress |
-| M7–M14 | not started |
+| M6 Filters | done (v0.6) |
+| M7 Feedback + External In | in progress |
+| M8–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -30,12 +31,13 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M5: console module (`modules/console/`): preamp (input transformer → class-A → output transformer, gain-compensated Input), 18 dB/oct stepped HPF, stepped low shelf / mid bell / 12 kHz high shelf, output trim, exact bypass, own 16-sample smoothing grid; `console_tests` (7 cases, links only the module + analysis helpers); README for drop-in use. Master Console wired into Synth after output gain (engaged by default, `con_*` params). 51 tests pass; pack renders/v0.5 (53 files). Tag v0.5.
 
+- M6: Filter 1 "Scream" (ZDF SVF with diode-limited feedback solved by Newton per sample, LP/HP/BP, self-oscillates above res 1.0, tracks C2–C6 within ±15 cents), Filter 2 "Shape" (ZDF SVF HP/BP/LP/Notch, damping capped at 0.1), per-sample coefficient interpolation between control ticks, routing F1>F2 / F2>F1 / Parallel+balance, Married (offset ±48 st, F1 key track + ENV3 drive both), key track (ref C4), ENV3 ±10 octaves. 59 tests pass (incl. cutoff-sweep zipper check, fuzz extended to filters); pack renders/v0.6 (62 files). Tag v0.6.
+
 ## Next
-- M6: Filter 1 "Scream" (nonlinear ZDF ladder-style LP/HP/BP, self-oscillating, key tracking, ENV3), Filter 2 "Shape" (SVF HP/BP/LP/Notch, resonance capped), routing modes + Married mode; acceptance per BUILD_PLAN M6. Filters run per voice at the oversampled rate after the matrix (Voice::render step 3 placeholder).
+- M7: per-voice feedback path (`fb_amount/tap/tone/invert`: tap points, tone, polarity, limiter), sidechain bus into the engine, External In Per-Voice and Thru modes (`ext_mode/level`); report oversampling latency to the host; acceptance per BUILD_PLAN M7.
 
 ## Open questions
 - See BLOCKERS.md.
-- Zipper test currently sweeps level + output gain; extend to Filter 1 cutoff at M6 (SPEC M2 acceptance names Cutoff).
 
 ## Ideas (parking lot)
 - Report oversampling latency to the host (`setLatencySamples`) once the feedback path (M7) fixes the final signal topology; currently 0 is reported.
