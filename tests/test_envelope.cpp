@@ -58,7 +58,7 @@ TEST_CASE("M2: ENV1 drive depth 0 leaves the level constant; depth 1 follows the
 {
     using namespace testutil;
     using namespace additive::analysis;
-    ParamValues p = defaultParams();
+    ParamValues p = defaultParams(); p[size_t(P::con_bypass)] = 1.0f;
     p[size_t(P::env2_velocity)] = 0.0f; p[size_t(P::env2_attack)] = 0.0005f;
     p[size_t(P::env1_attack)] = 0.0005f; p[size_t(P::env1_decay)] = 0.5f; p[size_t(P::env1_sustain)] = 0.0f;
     RenderOpts o; o.dur = 1.5;
@@ -77,7 +77,7 @@ TEST_CASE("M2: automated level sweep has no zipper steps")
     using namespace testutil;
     using namespace additive::analysis;
     // Sweep osc level and output gain over 1 s in 64-sample blocks (~750 parameter steps).
-    ParamValues p = defaultParams(); p[size_t(P::env2_velocity)] = 0.0f;
+    ParamValues p = defaultParams(); p[size_t(P::con_bypass)] = 1.0f; p[size_t(P::env2_velocity)] = 0.0f;
     RenderOpts o; o.dur = 2.0; o.block = 64;
     o.automate = [](ParamValues& pv, double t) {
         const float u = float(std::clamp((t - 0.5) / 1.0, 0.0, 1.0));

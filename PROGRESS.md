@@ -13,8 +13,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M2 Params/envelopes/state | done (v0.2) |
 | M3 Oversampling + matrix 1–10 | done (v0.3) |
 | M4 Signature/analog types 11–14 | done (v0.4) |
-| M5 Console module | in progress |
-| M6–M14 | not started |
+| M5 Console module | done (v0.5) |
+| M6 Filters | in progress |
+| M7–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -27,8 +28,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M4: Op-Amp (slew-rate limit, Tone = slew), Transformer (LF-first saturation + light hysteresis), Crossover (dead zone, Drive = gap, Tone = softness), Self-Warp (self phase modulation in a short delay line; Drive = depth, Tone = modulator LP, Bias = asymmetry), Sag (envelope-lowered clip threshold, Tone = recovery), Console type (console module preamp nonlinearity). 60 s random-parameter fuzz passes. 44 tests pass; pack renders/v0.4 (46 files). Tag v0.4.
 
+- M5: console module (`modules/console/`): preamp (input transformer → class-A → output transformer, gain-compensated Input), 18 dB/oct stepped HPF, stepped low shelf / mid bell / 12 kHz high shelf, output trim, exact bypass, own 16-sample smoothing grid; `console_tests` (7 cases, links only the module + analysis helpers); README for drop-in use. Master Console wired into Synth after output gain (engaged by default, `con_*` params). 51 tests pass; pack renders/v0.5 (53 files). Tag v0.5.
+
 ## Next
-- M5: console module (`modules/console/`): input transformer → class-A stage → output transformer preamp (extend the M4 preamp), 3-band EQ with inductor-style mid, HPF, output; the plugin's master Console section (`con_*` params) wired after the FX chain; acceptance per BUILD_PLAN M5.
+- M6: Filter 1 "Scream" (nonlinear ZDF ladder-style LP/HP/BP, self-oscillating, key tracking, ENV3), Filter 2 "Shape" (SVF HP/BP/LP/Notch, resonance capped), routing modes + Married mode; acceptance per BUILD_PLAN M6. Filters run per voice at the oversampled rate after the matrix (Voice::render step 3 placeholder).
 
 ## Open questions
 - See BLOCKERS.md.

@@ -25,12 +25,30 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
     }
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
+    console_.prepare(sampleRate);
+    console_.setParams(consoleParams());
     reset();
+}
+
+console::Params Synth::consoleParams() const noexcept
+{
+    console::Params c;
+    c.input      = pf(params_, P::con_input);
+    c.hpf        = pi(params_, P::con_hpf);
+    c.lowFreq    = pi(params_, P::con_low_freq);
+    c.lowGainDb  = pf(params_, P::con_low_gain);
+    c.midFreq    = pi(params_, P::con_mid_freq);
+    c.midGainDb  = pf(params_, P::con_mid_gain);
+    c.highGainDb = pf(params_, P::con_high_gain);
+    c.outputDb   = pf(params_, P::con_output);
+    c.bypass     = pb(params_, P::con_bypass);
+    return c;
 }
 
 void Synth::reset()
 {
     for (auto& v : voices_) v.reset();
+    console_.reset();
     heldCount_ = 0;
     lastNoteSemis_ = -1.0;
     sampleCounter_ = 0;
@@ -180,6 +198,7 @@ void Synth::renderChunk(float* outL, float* outR, int n)
         v.render(mix, n, params_);
     }
     outGain_.setTarget(dbToGain(pf(params_, P::output_gain)));
+    if (tick) console_.setParams(consoleParams());
     for (int i = 0; i < n; ++i)
     {
         const float g = outGain_.next();
@@ -187,6 +206,9 @@ void Synth::renderChunk(float* outL, float* outR, int n)
         outL[i] = s;
         if (outR) outR[i] = s;
     }
+    // Master Console (M5): last tone stage. Its own 16-sample control grid stays aligned with ours
+    // because every sample passes through here exactly once.
+    console_.process(outL, outR, n);
 }
 
 void Synth::process(float* outL, float* outR, int numSamples,

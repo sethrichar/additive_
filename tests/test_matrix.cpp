@@ -12,7 +12,7 @@ namespace {
 
 ParamValues matrixBase()
 {
-    ParamValues p = defaultParams();
+    ParamValues p = defaultParams(); p[size_t(P::con_bypass)] = 1.0f;
     p[size_t(P::env2_velocity)] = 0.0f;
     p[size_t(P::env2_attack)] = 0.001f;
     p[size_t(P::osc1_level)] = 0.5f;            // 0.5-peak sine into the matrix
@@ -102,7 +102,7 @@ TEST_CASE("M3: DC stays below -60 dBFS after every type with Bias != 0")
 TEST_CASE("M3: a bypassed slot nulls exactly")
 {
     Matrix mx; mx.prepare(192000.0, 48000.0);
-    ParamValues p = defaultParams();          // all four slots bypassed by default
+    ParamValues p = defaultParams(); p[size_t(P::con_bypass)] = 1.0f;   // all four slots bypassed by default
     setSlot(p, 0, DistType::Wavefolder, 30.0f, 0.3f, 0.5f);
     p[size_t(P::mx1_bypass)] = 1.0f;
     mx.setParams(p); mx.snapParams();

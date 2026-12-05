@@ -4,6 +4,7 @@
 #include "dsp/MidiEvent.h"
 #include "dsp/Params.h"
 #include "dsp/Voice.h"
+#include "console/Console.h"
 #include <vector>
 #include <array>
 
@@ -47,6 +48,7 @@ private:
     int  stealVoice() const noexcept;
     bool glideApplies(bool legato) const noexcept;
     void renderChunk(float* outL, float* outR, int n);
+    console::Params consoleParams() const noexcept;
 
     double sampleRate_ = 48000.0, procRate_ = 48000.0;
     int    maxBlock_ = 0, osFactor_ = 1;
@@ -65,6 +67,7 @@ private:
 
     std::vector<float> mixBuf_;        // base-rate mono mix
     Smoother outGain_;
+    console::Console console_;         // master Console: always the last tone stage (SPEC §12.4)
 };
 
 } // namespace additive::dsp

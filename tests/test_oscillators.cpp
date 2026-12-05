@@ -10,7 +10,7 @@ using namespace testutil;
 
 static ParamValues basicParams()
 {
-    ParamValues p = defaultParams();
+    ParamValues p = defaultParams(); p[size_t(P::con_bypass)] = 1.0f;   // measure the raw voice path
     p[size_t(P::env2_velocity)] = 0.0f;
     p[size_t(P::osc1_level)] = 0.5f;
     return p;
