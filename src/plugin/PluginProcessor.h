@@ -40,6 +40,7 @@ public:
 
     juce::AudioProcessorValueTreeState& apvts() { return apvts_; }
     dsp::Synth& synth() { return synth_; }
+    void readParams(dsp::ParamValues& out) const noexcept { params_.read(out); }   // UI: current values, any thread
 
 private:
     juce::AudioProcessorValueTreeState apvts_;

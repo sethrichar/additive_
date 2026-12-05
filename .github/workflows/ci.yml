@@ -29,4 +29,4 @@ jobs:
       - name: Validate (pluginval + auval)
         # pluginval is occasionally SIGKILLed on slow shared runners (exit 9) with the same commit
         # passing in a parallel run; one retry separates flakes from real validation failures.
-        run: scripts/validate.sh 5 || (echo '== validate retry'; scripts/validate.sh 5)
+        run: scripts/validate.sh 10 || (echo "== validate retry"; scripts/validate.sh 10)
