@@ -87,3 +87,15 @@ r m7_fb_amount_sweep --note 36:0:3 --dur 3.5 --param osc1_shape=0.5 --param env2
 r m7_ext_thru_sine   --dur 2 --ext-sine 110:0.5 --param ext_mode=1 --param ext_level=1 --param mx1_type=2 --param mx1_drive=24 --param mx1_bypass=0 --param f1_cutoff=1500 --param f1_res=0.5 --f0 110
 r m7_ext_pervoice    --note 60:0.3:1 --dur 2 --ext-sine 110:0.5 --param ext_mode=0 --param ext_level=1 --param osc1_level=0 --param env2_attack=0.2 --param env2_release=0.3 --f0 110
 r m7_ext_pervoice_mix --note 48:0.2:1.5 --dur 2.2 --ext-sine 110:0.4 --param ext_mode=0 --param ext_level=0.7 --param osc1_shape=0.5 --param osc1_level=0.5 --param fb_amount=0.6 --param fb_tap=1
+# --- M8: modulation ---
+M8="--param osc1_shape=0.5 --param env2_velocity=0 --param f1_cutoff=600 --param f1_res=0.5"
+r m8_lfo_sine_cutoff_2hz   --note 48:0:3 --dur 3.5 $M8 --param lfo1_rate=2 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_lfo_square_level      --note 48:0:3 --dur 3.5 $M8 --param lfo1_shape=4 --param lfo1_rate=4 --param mod1_src=4 --param mod1_dst=11 --param mod1_amount=-0.5
+r m8_lfo_sync_quarter_120  --note 48:0:4 --dur 4.5 $M8 --bpm 120 --param lfo1_sync=1 --param lfo1_div=10 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_lfo_sh_random_cutoff  --note 48:0:4 --dur 4.5 $M8 --param lfo1_shape=5 --param lfo1_rate=6 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_lfo_smooth_random     --note 48:0:4 --dur 4.5 $M8 --param lfo1_shape=6 --param lfo1_rate=1.5 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_lfo_fade_in           --note 48:0:4 --dur 4.5 $M8 --param lfo1_rate=5 --param lfo1_fade=2.5 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_poly_retrig_chord     --note 48:0:3 --note 55:0.5:2.5 --note 60:1:2 --dur 3.5 $M8 --param lfo1_rate=1 --param lfo1_poly=1 --param lfo1_retrig=1 --param lfo1_phase=90 --param mod1_src=4 --param mod1_dst=130 --param mod1_amount=0.4
+r m8_velocity_to_drive     --note 48:0:0.8:0.2 --note 48:1:0.8:0.6 --note 48:2:0.8:1.0 --dur 3.2 --param osc1_shape=0.5 --param env2_velocity=0 --param mx1_type=1 --param mx1_bypass=0 --param mod1_src=7 --param mod1_dst=75 --param mod1_amount=0.8
+r m8_env4_to_shape         --note 48:0:3 --dur 3.5 --param osc1_shape=0 --param env2_velocity=0 --param env4_attack=1.5 --param env4_decay=1 --param env4_sustain=0.2 --param mod1_src=1 --param mod1_dst=7 --param mod1_amount=0.75
+r m8_macro_via_wheel       --note 48:0:3 --dur 3.5 $M8 --param macro1=1 --param mod1_src=14 --param mod1_dst=130 --param mod1_amount=0.5 --param mod1_via=10 --sweep macro2:0:1:0.5:3 --param mod2_src=15 --param mod2_dst=130 --param mod2_amount=0

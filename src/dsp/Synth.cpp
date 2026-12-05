@@ -29,6 +29,8 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
     thruVoice_.setOversampling(osFactor_);
     thruVoice_.prepare(sampleRate, maxBlockSize, 99991u);
     thruStarted_ = false;
+    for (int i = 0; i < kNumLfos; ++i) { globalLfos_[size_t(i)].prepare(sampleRate / double(kControlInterval), 5000u + uint32_t(i) * 77u); globalLfos_[size_t(i)].setSettings(lfoSettings(params_, i), 120.0); globalLfos_[size_t(i)].reset(); }
+    globalP_ = params_; lastVoice_ = -1; blockPos_ = 0;
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
     console_.prepare(sampleRate);
@@ -39,21 +41,23 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
 console::Params Synth::consoleParams() const noexcept
 {
     console::Params c;
-    c.input      = pf(params_, P::con_input);
-    c.hpf        = pi(params_, P::con_hpf);
-    c.lowFreq    = pi(params_, P::con_low_freq);
-    c.lowGainDb  = pf(params_, P::con_low_gain);
-    c.midFreq    = pi(params_, P::con_mid_freq);
-    c.midGainDb  = pf(params_, P::con_mid_gain);
-    c.highGainDb = pf(params_, P::con_high_gain);
-    c.outputDb   = pf(params_, P::con_output);
-    c.bypass     = pb(params_, P::con_bypass);
+    c.input      = pf(globalP_, P::con_input);
+    c.hpf        = pi(globalP_, P::con_hpf);
+    c.lowFreq    = pi(globalP_, P::con_low_freq);
+    c.lowGainDb  = pf(globalP_, P::con_low_gain);
+    c.midFreq    = pi(globalP_, P::con_mid_freq);
+    c.midGainDb  = pf(globalP_, P::con_mid_gain);
+    c.highGainDb = pf(globalP_, P::con_high_gain);
+    c.outputDb   = pf(globalP_, P::con_output);
+    c.bypass     = pb(globalP_, P::con_bypass);
     return c;
 }
 
 void Synth::reset()
 {
     for (auto& v : voices_) v.reset();
+    for (auto& l : globalLfos_) l.reset();
+    lastVoice_ = -1; globalP_ = params_;
     thruVoice_.reset(); thruStarted_ = false; extUp_.reset();
     console_.reset();
     heldCount_ = 0;
@@ -114,16 +118,25 @@ void Synth::noteOn(int note, float vel, int channel)
     if (heldCount_ < heldNotes_.size()) { heldNotes_[heldCount_] = uint8_t(note); heldVel_[heldCount_] = vel; ++heldCount_; }
 
     const double glideFrom = glideApplies(legato) ? lastNoteSemis_ : -1.0;
+    // Global LFO + Retrigger: reset on the first note after all notes were released (SPEC §14).
+    if (!legato)
+        for (int i = 0; i < kNumLfos; ++i)
+        {
+            const LfoSettings ls = lfoSettings(params_, i);
+            if (!ls.poly && ls.retrigger) { globalLfos_[size_t(i)].setSettings(ls, shared_.bpm); globalLfos_[size_t(i)].reset(); shared_.globalLfo[size_t(i)] = globalLfos_[size_t(i)].value(); }
+        }
 
     if (mode == 0) // Poly
     {
         int vi = findFreeVoice();
         if (vi < 0) vi = stealVoice();
         voices_[size_t(vi)].noteOn(note, vel, channel, params_, shared_, true, glideFrom, ++orderCounter_);
+        lastVoice_ = vi;
     }
     else // Mono / Legato: voice 0 only
     {
         Voice& v = voices_[0];
+        lastVoice_ = 0;
         if (v.isActive() && !v.isReleased() && legato)
         {
             // Overlapping note. Mono retriggers; Legato does not.
@@ -192,6 +205,27 @@ void Synth::handleEvent(const MidiEvent& e)
 
 // ---- rendering ---------------------------------------------------------------
 
+// Global LFOs advance once per control tick; tempo-synced ones lock to the host position while playing.
+void Synth::modulationTick()
+{
+    shared_.bpm = transport_.bpm > 0.0 ? transport_.bpm : 120.0;
+    shared_.playing = transport_.playing; shared_.ppqValid = transport_.ppqValid;
+    shared_.ppq = transport_.ppq + double(blockPos_) / sampleRate_ * shared_.bpm / 60.0;
+    for (int i = 0; i < kNumLfos; ++i)
+    {
+        const LfoSettings ls = lfoSettings(params_, i);
+        LFO& l = globalLfos_[size_t(i)];
+        l.setSettings(ls, shared_.bpm);
+        double hostPhase = -1.0;
+        if (ls.sync && shared_.playing && shared_.ppqValid)
+        {
+            const double cyc = shared_.ppq / syncDivisionBeats(ls.division);
+            hostPhase = cyc - std::floor(cyc);
+        }
+        shared_.globalLfo[size_t(i)] = l.tick(hostPhase);
+    }
+}
+
 void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const float* scR)
 {
     // Control-rate update, then per-voice render at proc rate, decimate (M3), sum.
@@ -209,21 +243,34 @@ void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const
     }
     const bool thru = pi(params_, P::ext_mode) == 1 && ext != nullptr;
     const float* extVoices = thru ? nullptr : ext;      // Per-Voice: every note gets the sidechain; Thru: only the thru voice
+    if (tick) modulationTick();
     for (auto& v : voices_)
     {
         if (!v.isActive()) continue;
-        if (tick) v.updateControl(params_, shared_);
-        v.render(mix, n, params_, extVoices);
+        if (tick) v.controlTick(params_, shared_);
+        v.render(mix, n, v.params(), extVoices);
+    }
+    if (tick)
+    {
+        // Global destinations follow the most recently triggered voice's per-voice sources (SPEC §14).
+        if (lastVoice_ >= 0) applyModMatrix(params_, voices_[size_t(lastVoice_)].sources(), globalP_);
+        else
+        {
+            ModSources g; g[ModSrc::ModWheel] = shared_.modWheel; g[ModSrc::PitchBend] = shared_.pitchBend; g[ModSrc::Aftertouch] = shared_.channelPressure;
+            for (int i = 0; i < kNumLfos; ++i) g[ModSrc(int(ModSrc::Lfo1) + i)] = shared_.globalLfo[size_t(i)];
+            g[ModSrc::Macro1] = pf(params_, P::macro1); g[ModSrc::Macro2] = pf(params_, P::macro2); g[ModSrc::Macro3] = pf(params_, P::macro3); g[ModSrc::Macro4] = pf(params_, P::macro4);
+            applyModMatrix(params_, g, globalP_);
+        }
     }
     // Thru mode: a dedicated always-on voice runs the sidechain through the full chain, no notes needed.
     if (thru)
     {
         if (!thruStarted_) { thruVoice_.startThru(params_, shared_); thruStarted_ = true; }
-        if (tick) thruVoice_.updateControl(params_, shared_);
-        thruVoice_.render(mix, n, params_, ext);
+        if (tick) thruVoice_.controlTick(params_, shared_);
+        thruVoice_.render(mix, n, thruVoice_.params(), ext);
     }
     else if (thruStarted_) { thruVoice_.reset(); thruStarted_ = false; }
-    outGain_.setTarget(dbToGain(pf(params_, P::output_gain)));
+    outGain_.setTarget(dbToGain(pf(globalP_, P::output_gain)));
     if (tick) console_.setParams(consoleParams());
     for (int i = 0; i < n; ++i)
     {
@@ -240,8 +287,9 @@ void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const
 void Synth::process(float* outL, float* outR, int numSamples,
                     const float* scL, const float* scR,
                     const MidiEvent* events, int numEvents,
-                    const Transport& /*transport*/)
+                    const Transport& transport)
 {
+    transport_ = transport; blockPos_ = 0;
     // Oversampling factor changes re-rate every voice (rare; happens between blocks).
     const int wantOs = 1 << std::clamp(pi(params_, P::mx_oversample), 0, 3);
     if (wantOs != osFactor_)
@@ -263,7 +311,7 @@ void Synth::process(float* outL, float* outR, int numSamples,
         end = std::min(end, pos + toTick);
         const int n = end - pos;
         renderChunk(outL + pos, outR ? outR + pos : nullptr, n, scL ? scL + pos : nullptr, scR ? scR + pos : nullptr);
-        pos += n;
+        pos += n; blockPos_ = pos;
         sampleCounter_ += uint64_t(n);
     }
 }

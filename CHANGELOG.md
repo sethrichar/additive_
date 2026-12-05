@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.8] — 2026-12-05 — M8 Modulation
+- LFO1–3: sine / triangle / saw up / saw down / square / sample & hold / smooth random; rate 0.01–50 Hz or tempo sync 1/64–8 bars (straight, dotted, triplet) locked to the host position while playing; Poly (per voice) or global; Retrigger (poly: every note-on; global: first note after all released); start phase; fade-in; unipolar/bipolar.
+- 16-slot mod matrix with Via: sources ENV4–6, LFO1–3, velocity, key, random-per-note, mod wheel, pitch bend, channel and polyphonic aftertouch, Macro 1–4; any modulatable Float parameter as destination, applied in the knob's normalised (skewed) space and clamped.
+- Per-voice modulation on the 16-sample control grid; global stages (output gain, Console) follow the most recently triggered voice.
+- Render CLI: `--bpm X` provides a playing host transport for tempo-sync renders.
+- Tests: LFO rate ±0.5 % (all shapes, free and synced), engine-level LFO → cutoff rate, host-position lock and jump, poly + retrigger start phase, shared global phase, global retrigger rule, poly aftertouch per voice, Via scaling and clamping, most-recent-voice rule for global destinations, random-per-note, S&H / smooth random ranges, fade-in, block-size invariance with everything modulating, plugin playhead sync; fuzz now randomises LFOs and all 16 slots with a moving transport.
+
 ## [v0.7] — 2026-12-05 — M7 Feedback + External In
 - Per-voice feedback loop with a true 1-sample delay at the oversampled rate: tap Post-Distortion / Post-Filter, 5 Hz DC blocker, ±6 dB tilt tone, soft limiter, polarity invert, Amount 0–110 %; a second soft limiter on the mixer sum (unity below 1.0) keeps the voice under +6 dBFS when the loop runs away.
 - The voice chain now runs per sample (mixer → ENV1 VCA → matrix → filters → amp), `Matrix::processSample` added.

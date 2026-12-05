@@ -16,8 +16,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M5 Console module | done (v0.5) |
 | M6 Filters | done (v0.6) |
 | M7 Feedback + External In | done (v0.7) |
-| M8 Modulation | in progress |
-| M9–M14 | not started |
+| M8 Modulation | done (v0.8) |
+| M9 Global chain | in progress |
+| M10–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -36,8 +37,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M7: per-sample voice loop with a 1-sample feedback path (tap post-distortion / post-filter, DC blocker, tilt, tanh limiter, invert, 0–110 %) plus a mixer-sum soft limiter; sidechain bus → mono → upsampled into the engine; External In Per-Voice (gated by the note's envelopes) and Thru (dedicated always-on voice, ENV1/ENV2 bypassed); oversampling latency reported to the host. 67 tests pass (fuzz covers feedback + ext with a live sidechain); pack renders/v0.7 (72 files). Tag v0.7.
 
+- M8: `Modulation.h/.cpp` (LFO class, source vector, 16-slot matrix in normalised space), per-voice modulated parameter copies at the control tick, global LFOs + most-recent-voice global copy in Synth, host-locked tempo sync, render `--bpm`. 77 tests pass; pack renders/v0.8 (82 files). Tag v0.8.
+
 ## Next
-- M8: LFO1–3 (SPEC §14: shapes, rate / tempo sync, phase, poly + retrigger, fade), 16-slot mod matrix with Via, all sources (ENV3–6, LFOs, velocity, key, aftertouch incl. poly, mod wheel, macros), control-rate engine with smoothing; acceptance per BUILD_PLAN M8.
+- M9: master chain in SPEC §3 order — Chord Drive (`cd_*`, types per ADDITIVE_CHORD_TYPES), Squash (`sq_*`, Pre/Post-FX switch), Width, Console last, protection limiter at −0.3 dBFS (SPEC §13) + NaN guard; acceptance per BUILD_PLAN M9 (Squash depth 0 nulls, Pre/Post reorders provably, hot fuzz never exceeds −0.3 dBFS, Console last by chain-order test).
 
 ## Open questions
 - See BLOCKERS.md.
