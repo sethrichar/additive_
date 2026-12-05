@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.12] — 2026-12-05 — M12 UI
+- Full vector-drawn dark editor: preset bar, Oscillators/Mixer → Distortion Matrix (with harmonic display) → Filters → Chord Drive/FX → Master, bottom tabs Envelopes / LFOs / Mod Matrix (+ Macros); resizable 75–200 % (scale remembered in the state).
+- Knobs: value on hover/drag, double-click reset, Cmd-drag fine, modulation ring, right-click Assign to… / Clear modulation.
+- Harmonic display: partials 1–32 of a test cycle through the current matrix, background-rendered, updates as knobs move.
+- Mod matrix tab: 16 slots with Source / Destination (by name) / Amount / Via.
+- `tools/uishot` screenshot harness → `renders/v0.12/ui/`; plugin tests: every parameter reachable from the UI, editor opens/closes 5× at both scales, harmonic analysis sanity; pluginval GUI tests enabled.
+
 ## [v0.11] — 2026-12-05 — M11 performance and robustness
 - `tools/bench` + `scripts/bench.sh`: SPEC §17 load (8 voices, 4x, every module on, 48 kHz / 128) measures 17.7 % of one core in Release on Apple Silicon (target < 20 %).
 - Tests: zero audio-thread allocations under parameter churn / notes / reset (global `operator new` hook); every SPEC §17 sample rate (44.1–192 kHz) bit-identical across fixed, 1-sample and variable block sizes; sample-rate change mid-note, blocks larger than prepared, reset-to-silence.

@@ -24,6 +24,11 @@ target_sources(additive_ PRIVATE
   PluginProcessor.cpp
   Parameters.cpp
   ../ui/PluginEditor.cpp
+  ../ui/Knob.cpp
+  ../ui/Panel.cpp
+  ../ui/HarmonicDisplay.cpp
+  ../ui/ModMatrixPanel.cpp
+  ../ui/PresetBar.cpp
 )
 
 target_include_directories(additive_ PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
