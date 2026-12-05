@@ -15,11 +15,14 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
 {
     sampleRate_ = sampleRate;
     maxBlock_   = maxBlockSize;
-    osFactor_   = 1;                      // M3 introduces oversampling
+    osFactor_   = 1 << std::clamp(pi(params_, P::mx_oversample), 0, 3);
     procRate_   = sampleRate * osFactor_;
-    voiceBuf_.assign(size_t(maxBlockSize * 8 + 64), 0.0f);
     mixBuf_.assign(size_t(maxBlockSize + 64), 0.0f);
-    for (size_t i = 0; i < voices_.size(); ++i) voices_[i].prepare(sampleRate, procRate_, 1000u + uint32_t(i) * 7919u);
+    for (size_t i = 0; i < voices_.size(); ++i)
+    {
+        voices_[i].setOversampling(osFactor_);
+        voices_[i].prepare(sampleRate, maxBlockSize, 1000u + uint32_t(i) * 7919u);
+    }
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
     reset();
@@ -167,7 +170,6 @@ void Synth::handleEvent(const MidiEvent& e)
 void Synth::renderChunk(float* outL, float* outR, int n)
 {
     // Control-rate update, then per-voice render at proc rate, decimate (M3), sum.
-    const int pn = n * osFactor_;
     const bool tick = (sampleCounter_ % uint64_t(kControlInterval)) == 0;   // chunk starts on the control grid
     float* mix = mixBuf_.data();
     std::memset(mix, 0, sizeof(float) * size_t(n));
@@ -175,10 +177,7 @@ void Synth::renderChunk(float* outL, float* outR, int n)
     {
         if (!v.isActive()) continue;
         if (tick) v.updateControl(params_, shared_);
-        float* vb = voiceBuf_.data();
-        std::memset(vb, 0, sizeof(float) * size_t(pn));
-        v.render(vb, pn, params_);
-        for (int i = 0; i < n; ++i) mix[i] += vb[i];     // osFactor_ == 1 at M1
+        v.render(mix, n, params_);
     }
     outGain_.setTarget(dbToGain(pf(params_, P::output_gain)));
     for (int i = 0; i < n; ++i)
@@ -195,6 +194,13 @@ void Synth::process(float* outL, float* outR, int numSamples,
                     const MidiEvent* events, int numEvents,
                     const Transport& /*transport*/)
 {
+    // Oversampling factor changes re-rate every voice (rare; happens between blocks).
+    const int wantOs = 1 << std::clamp(pi(params_, P::mx_oversample), 0, 3);
+    if (wantOs != osFactor_)
+    {
+        osFactor_ = wantOs; procRate_ = sampleRate_ * osFactor_;
+        for (auto& v : voices_) v.setOversampling(osFactor_);
+    }
     int pos = 0, ev = 0;
     while (pos < numSamples)
     {

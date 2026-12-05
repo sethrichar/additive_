@@ -2,17 +2,30 @@
 
 namespace additive::dsp {
 
-void Voice::prepare(double baseRate, double procRate, uint32_t seed)
+void Voice::prepare(double baseRate, int maxBaseBlock, uint32_t seed)
 {
-    baseRate_ = baseRate; procRate_ = procRate;
-    osc1_.setRates(procRate, baseRate * 0.5);
-    osc2_.setRates(procRate, baseRate * 0.5);
-    sub_.setRates(procRate, baseRate * 0.5);
+    baseRate_ = baseRate; maxBaseBlock_ = maxBaseBlock; seed_ = seed;
+    osBuf_.assign(size_t(maxBaseBlock) * 8 + 64, 0.0f);
+    ampBuf_.assign(size_t(maxBaseBlock) * 8 + 64, 0.0f);
+    baseBuf_.assign(size_t(maxBaseBlock) + 64, 0.0f);
+    decim_.prepare(maxBaseBlock);
     noise_.seed(seed);
-    amp_.setSampleRate(procRate);
-    for (auto& e : envs_) e.setSampleRate(procRate);
-    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_ }) s->setTimeMs(5.0f, procRate);
+    setOversampling(osFactor_);
     reset();
+}
+
+void Voice::setOversampling(int factor)
+{
+    osFactor_ = std::clamp(factor, 1, 8);
+    procRate_ = baseRate_ * osFactor_;
+    osc1_.setRates(procRate_, baseRate_ * 0.5);
+    osc2_.setRates(procRate_, baseRate_ * 0.5);
+    sub_.setRates(procRate_, baseRate_ * 0.5);
+    amp_.setSampleRate(procRate_);
+    for (auto& e : envs_) e.setSampleRate(procRate_);
+    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_ }) s->setTimeMs(5.0f, procRate_);
+    matrix_.prepare(procRate_, baseRate_);
+    decim_.setFactor(osFactor_);
 }
 
 void Voice::reset()
@@ -56,6 +69,8 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
     startGlide(glideFromSemis, double(note), p);
     amp_.set(envSettings(p, P::env2_attack));
     for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].set(envSettings(p, kEnvBase[i]));
+    if (!amp_.isActive()) decim_.reset();   // starting from silence: drop any leftover tail history
+    tailOs_ = kTailBase * osFactor_;
     if (retrigger || !amp_.isActive())
     {
         amp_.noteOn(velocity);
@@ -72,6 +87,9 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
         lvlNoise_.snap(pf(p, P::noise_level));
         shape1_.snap(pf(p, P::osc1_shape)); shape2_.snap(pf(p, P::osc2_shape)); shapeSub_.snap(pf(p, P::sub_shape));
         driveDepth_.snap(pf(p, P::env1_depth));
+        matrix_.reset();
+        matrix_.setParams(p);
+        matrix_.snapParams();
     }
     updateControl(p, g);
 }
@@ -101,6 +119,7 @@ void Voice::kill()
     amp_.kill();
     for (auto& e : envs_) e.kill();
     released_ = true;
+    tailOs_ = 0;
 }
 
 void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
@@ -108,6 +127,7 @@ void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
     amp_.set(envSettings(p, P::env2_attack));
     for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].set(envSettings(p, kEnvBase[i]));
     driveDepth_.setTarget(pf(p, P::env1_depth));
+    matrix_.setParams(p);
 
     // Glide: linear in semitones, one control interval per tick, exact arrival at the target.
     if (glideSamplesLeft_ > 0)
@@ -134,33 +154,54 @@ void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
     shape1_.setTarget(pf(p, P::osc1_shape)); shape2_.setTarget(pf(p, P::osc2_shape)); shapeSub_.setTarget(pf(p, P::sub_shape));
 }
 
-void Voice::render(float* out, int n, const ParamValues& p)
+void Voice::render(float* out, int nBase, const ParamValues& p)
 {
     const bool pinkNoise = pi(p, P::noise_type) == 1;
     const bool osc2On = pb(p, P::osc2_on), osc1On = pb(p, P::osc1_on);
     const bool subOn = pf(p, P::sub_level) > 0.0f || !lvlSub_.isSettled();
     const bool noiseOn = pf(p, P::noise_level) > 0.0f || !lvlNoise_.isSettled();
+    const int n = nBase * osFactor_;
+    float* buf = osBuf_.data();
+    // Noise is generated at the oversampled rate and decimated; scale so its in-band level is OS-independent.
+    const float noiseScale = std::sqrt(float(osFactor_));
 
+    // 1. Sources -> mixer -> ENV1 drive VCA (proc rate). The amp envelope is advanced here too so
+    //    the exact sample at which the voice dies (envelope idle + tail flushed) is known before
+    //    any further state is advanced: nothing after `alive` runs, so the voice's state at death
+    //    is identical whatever the chunking.
+    float* amp = ampBuf_.data();
+    int alive = n;
     for (int i = 0; i < n; ++i)
     {
+        if (!amp_.isActive() && tailOs_ == 0) { alive = i; break; }
         float s = 0.0f;
         const float l1 = lvl1_.next(), l2 = lvl2_.next(), ls = lvlSub_.next(), ln = lvlNoise_.next();
         const float sh1 = shape1_.next(), sh2 = shape2_.next(), shs = shapeSub_.next();
         if (osc1On || l1 > 0.0f) s += l1 * osc1_.next(sh1);
         if (osc2On || l2 > 0.0f) s += l2 * osc2_.next(sh2);
         if (subOn)   s += ls * sub_.next(shs);
-        if (noiseOn) s += ln * noise_.next(pinkNoise);
-        // ENV1 drive VCA (SPEC §6.2): depth 0 -> constant full level into the matrix.
+        if (noiseOn) s += ln * noiseScale * noise_.next(pinkNoise);
         const float e1 = envs_[0].next();
         const float depth = driveDepth_.next();
-        s *= (1.0f - depth) + depth * e1;
-        // M3 inserts the distortion matrix here.
-        s *= amp_.next();
-        out[i] += s;
-        envOut_[2] = envs_[2].next(); envOut_[3] = envs_[3].next(); envOut_[4] = envs_[4].next(); envOut_[5] = envs_[5].next();
+        buf[i] = s * ((1.0f - depth) + depth * e1);
         envOut_[0] = e1;
+        amp[i] = amp_.next();
+        envOut_[2] = envs_[2].next(); envOut_[3] = envs_[3].next(); envOut_[4] = envs_[4].next(); envOut_[5] = envs_[5].next();
+        // Tail: while the amp envelope sounds keep the tail armed; once idle, count it down so the
+        // decimator flushes to exact zeros before the voice is reported inactive.
+        if (amp_.isActive()) tailOs_ = kTailBase * osFactor_;
+        else if (tailOs_ > 0) --tailOs_;
     }
     envOut_[1] = amp_.output();
+    // 2. Distortion matrix (proc rate, in place)
+    matrix_.process(buf, alive);
+    // 3. ENV2 amp VCA (M6 adds the filters after this); dead region is exact silence
+    for (int i = 0; i < alive; ++i) buf[i] *= amp[i];
+    for (int i = alive; i < n; ++i) buf[i] = 0.0f;
+    // 4. Decimate to base rate and accumulate
+    float* base = baseBuf_.data();
+    decim_.process(buf, base, nBase);
+    for (int i = 0; i < nBase; ++i) out[i] += base[i];
 }
 
 } // namespace additive::dsp

@@ -81,9 +81,17 @@ double Spectrum::peakNear(double hz, size_t hw) const
     hw = std::max(hw, lobeBins() / 2);
     const size_t c = hzToBin(hz);
     const size_t lo = c > hw ? c - hw : 0, hi = std::min(c + hw, magnitude.size() - 1);
-    double m = 0.0;
-    for (size_t k = lo; k <= hi; ++k) m = std::max(m, magnitude[k]);
-    return m;
+    size_t best = lo;
+    for (size_t k = lo; k <= hi; ++k) if (magnitude[k] > magnitude[best]) best = k;
+    // Parabolic interpolation on log magnitude removes the bin-centring (scalloping) loss, which
+    // for a Blackman-Harris window can be several tenths of a dB.
+    if (best == 0 || best + 1 >= magnitude.size() || magnitude[best] <= 0.0) return magnitude[best];
+    const double a = std::log(magnitude[best - 1] + 1e-30), b = std::log(magnitude[best] + 1e-30), cc = std::log(magnitude[best + 1] + 1e-30);
+    const double denom = a - 2 * b + cc;
+    if (!(std::fabs(denom) > 1e-12) || denom > 0.0) return magnitude[best];
+    const double p = 0.5 * (a - cc) / denom;
+    if (std::fabs(p) > 1.0) return magnitude[best];
+    return std::exp(b - 0.25 * (a - cc) * p);
 }
 
 double Spectrum::peakFreqNear(double hz, size_t hw) const
