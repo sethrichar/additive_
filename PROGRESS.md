@@ -17,8 +17,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M6 Filters | done (v0.6) |
 | M7 Feedback + External In | done (v0.7) |
 | M8 Modulation | done (v0.8) |
-| M9 Global chain | in progress |
-| M10–M14 | not started |
+| M9 Global chain | done (v0.9) |
+| M10 FX | in progress |
+| M11–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -39,15 +40,19 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M8: `Modulation.h/.cpp` (LFO class, source vector, 16-slot matrix in normalised space), per-voice modulated parameter copies at the control tick, global LFOs + most-recent-voice global copy in Synth, host-locked tempo sync, render `--bpm`. 77 tests pass; pack renders/v0.8 (82 files). Tag v0.8.
 
+- M9: `Master.h/.cpp` — Chord Drive (6 types, own 4×, auto-gain, exact bypass), Squash (LR4 3-band up/down compressor, Pre/Post-FX, Depth 0 exact bypass), Width (M/S), safety limiter (−0.3 dBFS instant attack, bit-transparent below), NaN guards per voice and master; Synth global chain in SPEC §3 order with a test-only FX hook where M10's effects go. 83 tests pass; pack renders/v0.9 (95 files). Tag v0.9.
+
 ## Next
-- M9: master chain in SPEC §3 order — Chord Drive (`cd_*`, types per ADDITIVE_CHORD_TYPES), Squash (`sq_*`, Pre/Post-FX switch), Width, Console last, protection limiter at −0.3 dBFS (SPEC §13) + NaN guard; acceptance per BUILD_PLAN M9 (Squash depth 0 nulls, Pre/Post reorders provably, hot fuzz never exceeds −0.3 dBFS, Console last by chain-order test).
+- M10: FX in fixed order Chorus (BBD-style two-button, modes I/II/I+II, stereo, HF rolloff, optional hiss) → Delay (BBD / Tape modes, 1 ms–2 s or tempo sync, feedback 0–110 % saturated, tone, wow/flutter, ping-pong) → Reverb (Plate: size/decay/pre-delay/damping; Spring: tension/decay/drip with dispersive allpass chirp); every unit Bypass + Mix; acceptance per BUILD_PLAN M10.
 
 ## Open questions
 - See BLOCKERS.md.
 
 ## Ideas (parking lot)
 - Stereo Thru (two thru voices, L/R) if the mono sum proves limiting on wide sources.
+- Chord Drive bypass path with a matching ~47-sample delay so engaging it does not shift time (then report the delay as latency).
+- Squash static curve (−20 dBFS threshold, 4:1 max, +18 dB max upward) is a first guess; tune by ear in M11/M13.
 - Feedback loop limiter asymptote (1.2) could be raised once the M9 safety limiter exists; the loop then has more bite above 100 %.
 - Chebyshev normalisation: peak-hold (50 ms) + slow release. An RMS-based variant may track dynamic material better; revisit after listening.
-- Voice-bus headroom: default levels sum hot (4-note saw chord peaks at -0.2 dBFS before any limiter). Decide a voice-sum trim at M9.
+- Voice-bus headroom: default levels sum hot (a 3-note chord at vel 0.9 already rides the safety limiter). The limiter makes it safe (M9); decide default voice-sum trim / preset levels in M13.
 - JUCE 9 is released (9.0.6, 2026-11). SPEC pins JUCE 8; revisit after v1.

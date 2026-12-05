@@ -8,6 +8,7 @@ add_library(additive_dsp STATIC
   Matrix.cpp
   Filters.cpp
   Modulation.cpp
+  Master.cpp
 )
 target_include_directories(additive_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(additive_dsp PUBLIC console)   # Console distortion type uses the console preamp

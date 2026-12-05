@@ -31,6 +31,11 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
     thruStarted_ = false;
     for (int i = 0; i < kNumLfos; ++i) { globalLfos_[size_t(i)].prepare(sampleRate / double(kControlInterval), 5000u + uint32_t(i) * 77u); globalLfos_[size_t(i)].setSettings(lfoSettings(params_, i), 120.0); globalLfos_[size_t(i)].reset(); }
     globalP_ = params_; lastVoice_ = -1; blockPos_ = 0;
+    rBuf_.assign(size_t(maxBlockSize + 64), 0.0f);
+    chord_.prepare(sampleRate, maxBlockSize); chord_.setParams(params_); chord_.reset();
+    squash_.prepare(sampleRate); squash_.setParams(params_); squash_.reset();
+    width_.prepare(sampleRate); width_.snap(pf(params_, P::width));
+    limiter_.prepare(sampleRate);
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
     console_.prepare(sampleRate);
@@ -58,6 +63,7 @@ void Synth::reset()
     for (auto& v : voices_) v.reset();
     for (auto& l : globalLfos_) l.reset();
     lastVoice_ = -1; globalP_ = params_;
+    chord_.reset(); squash_.reset(); limiter_.reset(); width_.snap(pf(params_, P::width));
     thruVoice_.reset(); thruStarted_ = false; extUp_.reset();
     console_.reset();
     heldCount_ = 0;
@@ -270,18 +276,31 @@ void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const
         thruVoice_.render(mix, n, thruVoice_.params(), ext);
     }
     else if (thruStarted_) { thruVoice_.reset(); thruStarted_ = false; }
+    // ---- Global chain (SPEC §3): voice sum -> Chord Drive -> [Squash pre] -> FX -> [Squash post] -> Width
+    //      -> Output gain -> Console (last tone stage) -> safety limiter.
+    float* R = outR ? outR : rBuf_.data();
+    for (int i = 0; i < n; ++i) { const float s = sanitize(mix[i]); outL[i] = s; R[i] = s; }
+    if (tick) { chord_.setParams(globalP_); squash_.setParams(globalP_); width_.setTarget(pf(globalP_, P::width)); console_.setParams(consoleParams()); }
+    chord_.process(outL, R, n);
+    const bool squashPost = squash_.isPostFx();
+    if (!squashPost) squash_.process(outL, R, n);
+    if (fxHook_) fxHook_(fxCtx_, outL, R, n);
+    if (squashPost) squash_.process(outL, R, n);
+    width_.process(outL, R, n);
     outGain_.setTarget(dbToGain(pf(globalP_, P::output_gain)));
-    if (tick) console_.setParams(consoleParams());
-    for (int i = 0; i < n; ++i)
-    {
-        const float g = outGain_.next();
-        const float s = sanitize(mix[i] * g);
-        outL[i] = s;
-        if (outR) outR[i] = s;
-    }
+    for (int i = 0; i < n; ++i) { const float g = outGain_.next(); outL[i] *= g; R[i] *= g; }
     // Master Console (M5): last tone stage. Its own 16-sample control grid stays aligned with ours
     // because every sample passes through here exactly once.
-    console_.process(outL, outR, n);
+    console_.process(outL, R, n);
+    if (limiterOn_) limiter_.process(outL, R, n);
+    // NaN/Inf guard (SPEC §13): a non-finite master sample resets the master modules and mutes the chunk.
+    bool finite = true;
+    for (int i = 0; i < n && finite; ++i) finite = std::isfinite(outL[i]) && std::isfinite(R[i]);
+    if (!finite)
+    {
+        chord_.reset(); squash_.reset(); console_.reset(); limiter_.reset();
+        for (int i = 0; i < n; ++i) { outL[i] = 0.0f; R[i] = 0.0f; }
+    }
 }
 
 void Synth::process(float* outL, float* outR, int numSamples,

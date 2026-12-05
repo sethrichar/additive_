@@ -12,7 +12,7 @@ struct Rig
     ParamValues p = defaultParams();
     std::vector<float> L, R;
     Transport tr;
-    Rig() { p[size_t(P::con_bypass)] = 1.0f; synth.setParams(p); synth.prepare(48000.0, 64); L.assign(64, 0.0f); R.assign(64, 0.0f); }
+    Rig() { p[size_t(P::con_bypass)] = 1.0f; synth.setParams(p); synth.prepare(48000.0, 64); synth.setSafetyLimiter(false); L.assign(64, 0.0f); R.assign(64, 0.0f); }
     void apply() { synth.setParams(p); }
     void on(int note, float vel = 0.8f) { MidiEvent e; e.type = MidiType::NoteOn; e.note = uint8_t(note); e.value = vel; synth.setParams(p); synth.process(L.data(), R.data(), 1, nullptr, nullptr, &e, 1, tr); }
     void off(int note) { MidiEvent e; e.type = MidiType::NoteOff; e.note = uint8_t(note); synth.setParams(p); synth.process(L.data(), R.data(), 1, nullptr, nullptr, &e, 1, tr); }

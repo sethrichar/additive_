@@ -4,6 +4,14 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.9] — 2026-12-05 — M9 Global chain
+- Master chain in SPEC §3 order: voice sum → Chord Drive → [Squash pre] → (FX, M10) → [Squash post] → Width → Output gain → Console → safety limiter.
+- Chord Drive (`cd_*`): one saturation stage on the summed voices, types Tape / Tube / Op-Amp / Transformer / Hard Clip / Console, own 4× oversampling, Drive / Tone / Mix / Output, auto-gain, exact bypass (default).
+- Squash (`sq_*`): 3-band Linkwitz-Riley (4th order) upward + downward compressor, adjustable crossovers, Depth / Time / Upward / Downward, per-band gains, in/out gain, Pre-FX / Post-FX position; Depth 0 is an exact bypass.
+- Width: mid/side 0–200 %.
+- Safety limiter: instant-attack peak limiter at −0.3 dBFS after Console, always on, bit-transparent below threshold. NaN/Inf guards reset the affected voice or master module.
+- Tests: Squash depth-0 null + static curve, Pre/Post reorder proven with a test effect, Chord Drive intermodulation / exact bypass / all types finite, Width 0 and 200 %, limiter ceiling under a +24 dB render and transparency below it, chain-order tests (Console after Output gain and Chord Drive, limiter after Console); the fuzz now randomises the whole master section at hot output and asserts the −0.3 dBFS ceiling.
+
 ## [v0.8] — 2026-12-05 — M8 Modulation
 - LFO1–3: sine / triangle / saw up / saw down / square / sample & hold / smooth random; rate 0.01–50 Hz or tempo sync 1/64–8 bars (straight, dotted, triplet) locked to the host position while playing; Poly (per voice) or global; Retrigger (poly: every note-on; global: first note after all released); start phase; fade-in; unipolar/bipolar.
 - 16-slot mod matrix with Via: sources ENV4–6, LFO1–3, velocity, key, random-per-note, mod wheel, pitch bend, channel and polyphonic aftertouch, Macro 1–4; any modulatable Float parameter as destination, applied in the knob's normalised (skewed) space and clamped.
