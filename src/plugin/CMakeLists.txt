@@ -38,10 +38,9 @@ target_compile_definitions(additive_ PUBLIC
 )
 
 target_link_libraries(additive_
-  PRIVATE
+  PUBLIC
     additive_dsp
     console
-  PUBLIC
     juce::juce_audio_utils
     juce::juce_audio_processors
     juce::juce_dsp

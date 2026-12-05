@@ -46,7 +46,7 @@ inline float MatrixSlot::process(float x) noexcept
     const float driveDb = drive_.next(), bias = bias_.next(), tone = tone_.next(), mix = mix_.next(), outG = out_.next();
     sp_.driveDb = driveDb; sp_.tone = tone; sp_.bias = bias;
     const float g = driveIsPreGain(type_) ? dbToGain(driveDb) : 1.0f;
-    float y = shapeSample(type_, x * g + bias, sp_, state_);
+    float y = shapeSample(type_, x * g + (biasIsOffset(type_) ? bias : 0.0f), sp_, state_);
     y = dcBlock(y);
     if (toneIsTilt(type_)) y = tilt(y, tone);
     if (autoGain_) y *= autoGainCompensation(type_, driveDb);

@@ -96,13 +96,86 @@ float shapeSample(DistType type, float x, const ShaperParams& p, ShaperState& s)
             return s.crushHold;
         }
 
-        // ---- M4 fills these in; bounded stubs until then ----
         case DistType::OpAmp:
+        {
+            // Slew-rate limiting then soft rails. Tone sets the slew rate as the frequency of a
+            // unit-amplitude sine that just starts to slew: 1 kHz (Tone -1) .. 20 kHz (Tone +1).
+            // Distortion therefore rises with both frequency and level.
+            const float fc = 1000.0f * std::pow(20.0f, clamp01(0.5f * (p.tone + 1.0f)));
+            const float maxStep = float(2.0 * kPiD * fc / p.sampleRate);
+            s.slewY += std::clamp(x - s.slewY, -maxStep, maxStep);
+            s.slewY = std::clamp(s.slewY, -1.5f, 1.5f);       // rails (state is the output node)
+            return fastTanh(s.slewY);
+        }
+
         case DistType::Transformer:
+        {
+            // Core saturation: the band below ~200 Hz is driven 4x harder into the limiter than the
+            // rest, so low end saturates first. A small direction-dependent offset on the LF band
+            // (coercivity) gives a light hysteresis loop. Output stage: gentle soft clip.
+            const float a = 1.0f - std::exp(-float(2.0 * kPiD * 200.0 / p.sampleRate));
+            s.xfLow += a * (x - s.xfLow);
+            const float dir = fastTanh(50.0f * (s.xfLow - s.xfPrevLow));
+            s.xfPrevLow = s.xfLow;
+            const float lowH = s.xfLow - 0.03f * dir;
+            const float sat = 0.25f * fastTanh(4.0f * lowH);
+            return fastTanh((x - s.xfLow) + sat);
+        }
+
         case DistType::Crossover:
+        {
+            // Class-B crossover gap: Drive = gap half-width (0 .. 0.25), Tone = softness
+            // (-1 hard dead zone .. +1 smooth cubic-like gap). Quieter signals spend proportionally
+            // more time in the gap, so distortion rises as level falls.
+            const float w = 0.25f * clamp01(p.driveDb / 48.0f);
+            if (w < 1.0e-4f) return x;
+            const float ax = std::fabs(x), sg = x >= 0.0f ? 1.0f : -1.0f;
+            const float hard = sg * std::max(ax - w, 0.0f);
+            const float soft = x - w * fastTanh(x / w);
+            const float u = clamp01(0.5f * (p.tone + 1.0f));
+            return hard + u * (soft - hard);
+        }
+
         case DistType::SelfWarp:
+        {
+            // Self phase modulation: the (pre-filtered) signal modulates the read position of a short
+            // delay line holding itself. Drive = depth (0 .. 400 us), Tone = modulator pre-filter
+            // (100 Hz .. 10 kHz one-pole LP), Bias = asymmetry (even-order term on the modulator).
+            const float fc = 100.0f * std::pow(100.0f, clamp01(0.5f * (p.tone + 1.0f)));
+            const float a = 1.0f - std::exp(-float(2.0 * kPiD * fc / p.sampleRate));
+            s.warpLp += a * (x - s.warpLp);
+            float m = std::clamp(s.warpLp, -2.0f, 2.0f);
+            m += p.bias * m * std::fabs(m);
+            const float depth = clamp01(p.driveDb / 48.0f) * float(400.0e-6 * p.sampleRate);   // samples
+            const float d0 = float(40.0e-6 * p.sampleRate) + depth;                              // always >= depth
+            constexpr int N = ShaperState::kWarp;
+            const float d = std::clamp(d0 + depth * m, 1.0f, float(N - 3));
+            s.warpBuf[size_t(s.warpPos)] = x;
+            const float rp = float(s.warpPos) - d;
+            const int i0 = int(std::floor(rp));
+            const float frac = rp - float(i0);
+            const int j0 = (i0 + N) & (N - 1), j1 = (i0 + 1 + N) & (N - 1);
+            const float y = s.warpBuf[size_t(j0)] + frac * (s.warpBuf[size_t(j1)] - s.warpBuf[size_t(j0)]);
+            s.warpPos = (s.warpPos + 1) & (N - 1);
+            return y;
+        }
+
         case DistType::Sag:
+        {
+            // Power-supply sag: an envelope follower (20 ms attack, Tone = recovery 50 ms .. 2 s) on
+            // the post-drive input lowers the clip threshold, so sustained notes bloom and breathe.
+            const float ax = std::fabs(x);
+            const float aAtk = 1.0f - std::exp(-float(1.0 / (0.020 * p.sampleRate)));
+            const float relS = 0.05f * std::pow(40.0f, clamp01(0.5f * (p.tone + 1.0f)));
+            const float aRel = 1.0f - std::exp(-float(1.0 / (double(relS) * p.sampleRate)));
+            s.sagEnv += (ax > s.sagEnv ? aAtk : aRel) * (ax - s.sagEnv);
+            const float thr = 1.0f / (1.0f + 0.75f * s.sagEnv);
+            return thr * fastTanh(x / thr);
+        }
+
         case DistType::Console:
+            return console::preampSample(x, s.consoleSt, p.sampleRate);
+
         default:
             return fastTanh(x);
     }

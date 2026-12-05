@@ -6,6 +6,7 @@ add_executable(additive_engine_tests
   test_envelope.cpp
   test_oversampler.cpp
   test_matrix.cpp
+  test_types.cpp
 )
 target_link_libraries(additive_engine_tests PRIVATE additive_dsp additive_analysis console Catch2::Catch2WithMain)
 catch_discover_tests(additive_engine_tests TEST_PREFIX "engine.")
