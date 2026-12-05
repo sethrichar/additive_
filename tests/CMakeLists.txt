@@ -1,7 +1,8 @@
 # Engine tests: pure C++ (dsp + analysis + console). No JUCE.
 add_executable(additive_engine_tests
   test_analysis.cpp
-  test_synth_silence.cpp
+  test_oscillators.cpp
+  test_voices.cpp
 )
 target_link_libraries(additive_engine_tests PRIVATE additive_dsp additive_analysis console Catch2::Catch2WithMain)
 catch_discover_tests(additive_engine_tests TEST_PREFIX "engine.")

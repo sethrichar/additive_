@@ -20,6 +20,9 @@ struct Spectrum
     double sampleRate = 0.0;
     size_t fftSize = 0;
     std::vector<double> magnitude;   // linear, bins 0..N/2, window-gain corrected
+    size_t numSamples = 0;           // analysed length before zero padding
+    // Main-lobe half width in bins (Blackman-Harris: 4 bins of the unpadded length).
+    size_t lobeBins() const { return numSamples ? size_t(4.0 * double(fftSize) / double(numSamples) + 1.0) : 4; }
     double binHz(size_t bin) const { return double(bin) * sampleRate / double(fftSize); }
     size_t hzToBin(double hz) const { return size_t(hz * double(fftSize) / sampleRate + 0.5); }
     // Peak magnitude within ±halfWidthBins of the bin nearest `hz`.
@@ -27,7 +30,7 @@ struct Spectrum
     // Interpolated peak frequency near `hz` (parabolic on log magnitude).
     double peakFreqNear(double hz, size_t halfWidthBins = 3) const;
     // Highest magnitude bin excluding ±exclude bins around each listed frequency.
-    double maxExcluding(const std::vector<double>& freqs, size_t exclude = 4, double minHz = 10.0, double maxHz = -1.0) const;
+    double maxExcluding(const std::vector<double>& freqs, size_t exclude = 0, double minHz = 10.0, double maxHz = -1.0) const;   // exclude 0 = auto (main lobe + 2)
     // Largest peak overall (returns Hz).
     double dominantFreq(double minHz = 10.0) const;
 };

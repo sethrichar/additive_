@@ -1,0 +1,71 @@
+#pragma once
+// One synth voice: oscillators -> mixer -> (M3: ENV1 -> matrix) -> amp env -> (M6: filters).
+// Renders mono at the processing (oversampled) rate.
+#include "dsp/Common.h"
+#include "dsp/Params.h"
+#include "dsp/Oscillator.h"
+#include "dsp/Envelope.h"
+
+namespace additive::dsp {
+
+struct VoiceShared
+{
+    double baseRate = 48000.0;
+    double procRate = 48000.0;
+    float  pitchBend = 0.0f;      // -1..1
+    float  modWheel = 0.0f;
+    float  channelPressure = 0.0f;
+};
+
+class Voice
+{
+public:
+    void prepare(double baseRate, double procRate, uint32_t seed);
+    void reset();
+
+    // glideFromSemis < 0 means "no glide, start at target".
+    void noteOn(int note, float velocity, int channel, const ParamValues& p, const VoiceShared& g, bool retrigger, double glideFromSemis, uint64_t order);
+    void changeNote(int note, const ParamValues& p, const VoiceShared& g, bool retrigger, float velocity);   // mono/legato pitch change
+    void noteOff();
+    void kill();
+
+    // Called on the control-rate grid (every kControlInterval base samples) and at note events.
+    void updateControl(const ParamValues& p, const VoiceShared& g);
+    // Render `n` samples at proc rate, ADDING into out.
+    void render(float* out, int n, const ParamValues& p);
+
+    bool isActive() const noexcept { return amp_.isActive(); }
+    bool isReleased() const noexcept { return released_; }
+    int  note() const noexcept { return note_; }
+    int  channel() const noexcept { return channel_; }
+    float velocity() const noexcept { return velocity_; }
+    uint64_t order() const noexcept { return order_; }
+    float ampLevel() const noexcept { return amp_.level(); }
+    double currentPitchSemis() const noexcept { return pitchCur_; }
+    double targetPitchSemis() const noexcept { return pitchTarget_; }
+    float polyPressure() const noexcept { return polyPressure_; }
+    void  setPolyPressure(float v) noexcept { polyPressure_ = v; }
+
+private:
+    void startGlide(double fromSemis, double toSemis, const ParamValues& p);
+    ADSR::Settings envSettings(const ParamValues& p, P first) const noexcept;
+
+    MorphOsc osc1_, osc2_;
+    SubOsc   sub_;
+    NoiseGen noise_;
+    ADSR     amp_;
+
+    Smoother lvl1_, lvl2_, lvlSub_, lvlNoise_, shape1_, shape2_, shapeSub_;
+
+    double baseRate_ = 48000.0, procRate_ = 48000.0;
+    int note_ = 60, channel_ = 1;
+    float velocity_ = 0.0f, polyPressure_ = 0.0f;
+    bool released_ = true;
+    uint64_t order_ = 0;
+
+    // Glide state: pitch in semitones, linear ramp over glide time (constant time).
+    double pitchCur_ = 60.0, pitchTarget_ = 60.0, pitchStep_ = 0.0;
+    int glideSamplesLeft_ = 0;         // base-rate samples remaining, consumed kControlInterval per control tick
+};
+
+} // namespace additive::dsp

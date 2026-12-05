@@ -22,11 +22,11 @@ TEST_CASE("State round-trips")
 {
     juce::ScopedJuceInitialiser_GUI init;
     additive::AdditiveProcessor p;
-    if (auto* g = p.apvts().getParameter("master_gain"))
+    if (auto* g = p.apvts().getParameter("output_gain"))
         g->setValueNotifyingHost(g->convertTo0to1(-6.0f));
     juce::MemoryBlock mb;
     p.getStateInformation(mb);
     additive::AdditiveProcessor q;
     q.setStateInformation(mb.getData(), int(mb.getSize()));
-    REQUIRE(q.apvts().getRawParameterValue("master_gain")->load() == Catch::Approx(-6.0f).margin(1e-4));
+    REQUIRE(q.apvts().getRawParameterValue("output_gain")->load() == Catch::Approx(-6.0f).margin(1e-4));
 }

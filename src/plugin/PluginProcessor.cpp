@@ -11,26 +11,20 @@ AdditiveProcessor::AdditiveProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      apvts_(*this, nullptr, "ADDITIVE_STATE", createParameterLayout())
+      apvts_(*this, nullptr, "ADDITIVE_STATE", Parameters::createLayout())
 {
     apvts_.state.setProperty("stateVersion", kStateVersion, nullptr);
+    params_.attach(apvts_);
+    params_.read(values_);
+    synth_.setParams(values_);
 }
 
 AdditiveProcessor::~AdditiveProcessor() = default;
 
-juce::AudioProcessorValueTreeState::ParameterLayout AdditiveProcessor::createParameterLayout()
-{
-    // M2 defines the full, permanent parameter layout. M0 ships a single master gain.
-    juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"master_gain", 1}, "Output Gain",
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")));
-    return layout;
-}
-
 void AdditiveProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+    params_.read(values_);
+    synth_.setParams(values_);
     synth_.prepare(sampleRate, samplesPerBlock);
     midiScratch_.clear();
     midiScratch_.reserve(4096);
@@ -53,6 +47,8 @@ void AdditiveProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
+    params_.read(values_);
+    synth_.setParams(values_);
 
     // Translate MIDI into framework-free events (no allocation: capacity reserved in prepareToPlay).
     midiScratch_.clear();
