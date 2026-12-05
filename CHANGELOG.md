@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.11] — 2026-12-05 — M11 performance and robustness
+- `tools/bench` + `scripts/bench.sh`: SPEC §17 load (8 voices, 4x, every module on, 48 kHz / 128) measures 17.7 % of one core in Release on Apple Silicon (target < 20 %).
+- Tests: zero audio-thread allocations under parameter churn / notes / reset (global `operator new` hook); every SPEC §17 sample rate (44.1–192 kHz) bit-identical across fixed, 1-sample and variable block sizes; sample-rate change mid-note, blocks larger than prepared, reset-to-silence.
+- Fuzz covers the FX; `ADDITIVE_FUZZ_SECONDS=600` runs the 10-minute acceptance fuzz (passed).
+- Fixed: `Voice::reset()` left the decimator tail ringing after `releaseResources()`.
+- pluginval strictness raised to 10 (CI), plus auval.
+
 ## [v0.10] — 2026-12-05 — M10 FX
 - Chorus: two-button BBD style, modes I / II / I+II, stereo (inverted right LFO), BBD high-frequency rolloff, optional hiss, Mix, Bypass.
 - Delay: BBD (darker repeats, longer = darker) / Tape (wow & flutter, loop saturation, HP/LP), 1 ms–2 s or tempo-synced (host bpm), feedback 0–110 % saturated in the loop, Tone tilt, ping-pong, glided time changes.

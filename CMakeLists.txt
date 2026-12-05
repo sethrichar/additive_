@@ -66,6 +66,7 @@ endif()
 if(ADDITIVE_BUILD_TOOLS)
   add_subdirectory(tools/render)
 endif()
+add_subdirectory(tools/bench)
 
 if(ADDITIVE_BUILD_TESTS)
   add_subdirectory(tests)

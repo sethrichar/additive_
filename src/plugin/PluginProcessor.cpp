@@ -1,6 +1,30 @@
 #include "plugin/PluginProcessor.h"
 #include "ui/PluginEditor.h"
 #include <cstring>
+#include <cstdlib>
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
+
+namespace {
+// Debug aid (off unless ADDITIVE_CRASH_BT is set): print a native backtrace on a crash before the host's own
+// handler swallows it. Lets `pluginval --validate-in-process` crashes be located without a debugger.
+void crashBacktrace(int sig)
+{
+    void* frames[64]; const int n = backtrace(frames, 64);
+    const char* msg = "\n== additive_ crash backtrace ==\n";
+    write(2, msg, strlen(msg));
+    backtrace_symbols_fd(frames, n, 2);
+    _exit(128 + sig);
+}
+void installCrashBacktrace()
+{
+    static bool installed = false;
+    if (installed || std::getenv("ADDITIVE_CRASH_BT") == nullptr) return;
+    installed = true;
+    std::signal(SIGSEGV, crashBacktrace); std::signal(SIGBUS, crashBacktrace); std::signal(SIGILL, crashBacktrace); std::signal(SIGABRT, crashBacktrace);
+}
+}
 
 namespace additive {
 
@@ -14,6 +38,7 @@ AdditiveProcessor::AdditiveProcessor()
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
       apvts_(*this, nullptr, "ADDITIVE_STATE", Parameters::createLayout())
 {
+    installCrashBacktrace();
     apvts_.state.setProperty("stateVersion", kStateVersion, nullptr);
     params_.attach(apvts_);
     params_.read(values_);

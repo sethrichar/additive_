@@ -48,6 +48,11 @@ void Voice::reset()
     fbZ_ = fbDcX1_ = fbDcY1_ = fbLp_ = 0.0f;
     thru_ = false;
     polyPressure_ = 0.0f; src_ = ModSources{};
+    // M11: a reset must leave the voice silent at once — drop the post-release tail and clear the
+    // distortion / decimator histories, which otherwise ring out the old signal on the next block.
+    tailOs_ = 0;
+    matrix_.reset();
+    decim_.reset();
 }
 
 namespace {
