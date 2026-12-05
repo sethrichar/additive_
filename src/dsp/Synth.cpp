@@ -35,6 +35,9 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
     chord_.prepare(sampleRate, maxBlockSize); chord_.setParams(params_); chord_.reset();
     squash_.prepare(sampleRate); squash_.setParams(params_); squash_.reset();
     width_.prepare(sampleRate); width_.snap(pf(params_, P::width));
+    chorus_.prepare(sampleRate, maxBlockSize); chorus_.setParams(params_); chorus_.reset();
+    delay_.prepare(sampleRate, maxBlockSize); delay_.setParams(params_, 120.0); delay_.reset();
+    reverb_.prepare(sampleRate, maxBlockSize); reverb_.setParams(params_); reverb_.reset();
     limiter_.prepare(sampleRate);
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
@@ -64,6 +67,7 @@ void Synth::reset()
     for (auto& l : globalLfos_) l.reset();
     lastVoice_ = -1; globalP_ = params_;
     chord_.reset(); squash_.reset(); limiter_.reset(); width_.snap(pf(params_, P::width));
+    chorus_.reset(); delay_.reset(); reverb_.reset();
     thruVoice_.reset(); thruStarted_ = false; extUp_.reset();
     console_.reset();
     heldCount_ = 0;
@@ -280,10 +284,14 @@ void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const
     //      -> Output gain -> Console (last tone stage) -> safety limiter.
     float* R = outR ? outR : rBuf_.data();
     for (int i = 0; i < n; ++i) { const float s = sanitize(mix[i]); outL[i] = s; R[i] = s; }
-    if (tick) { chord_.setParams(globalP_); squash_.setParams(globalP_); width_.setTarget(pf(globalP_, P::width)); console_.setParams(consoleParams()); }
+    if (tick) { chord_.setParams(globalP_); squash_.setParams(globalP_); width_.setTarget(pf(globalP_, P::width)); console_.setParams(consoleParams());
+                chorus_.setParams(globalP_); delay_.setParams(globalP_, shared_.bpm); reverb_.setParams(globalP_); }
     chord_.process(outL, R, n);
     const bool squashPost = squash_.isPostFx();
     if (!squashPost) squash_.process(outL, R, n);
+    chorus_.process(outL, R, n);
+    delay_.process(outL, R, n);
+    reverb_.process(outL, R, n);
     if (fxHook_) fxHook_(fxCtx_, outL, R, n);
     if (squashPost) squash_.process(outL, R, n);
     width_.process(outL, R, n);
@@ -298,7 +306,7 @@ void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const
     for (int i = 0; i < n && finite; ++i) finite = std::isfinite(outL[i]) && std::isfinite(R[i]);
     if (!finite)
     {
-        chord_.reset(); squash_.reset(); console_.reset(); limiter_.reset();
+        chord_.reset(); squash_.reset(); chorus_.reset(); delay_.reset(); reverb_.reset(); console_.reset(); limiter_.reset();
         for (int i = 0; i < n; ++i) { outL[i] = 0.0f; R[i] = 0.0f; }
     }
 }

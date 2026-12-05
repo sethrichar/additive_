@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.10] — 2026-12-05 — M10 FX
+- Chorus: two-button BBD style, modes I / II / I+II, stereo (inverted right LFO), BBD high-frequency rolloff, optional hiss, Mix, Bypass.
+- Delay: BBD (darker repeats, longer = darker) / Tape (wow & flutter, loop saturation, HP/LP), 1 ms–2 s or tempo-synced (host bpm), feedback 0–110 % saturated in the loop, Tone tilt, ping-pong, glided time changes.
+- Reverb: Plate (Dattorro topology; Size, Decay 0.2–20 s, Pre-delay, Damping) / Spring (dispersive allpass chains; Tension, Decay, Drip), stereo.
+- FX sit Chorus → Delay → Reverb between Chord Drive / Squash-pre and Squash-post / Width; recursive state flushed so silence after a tail is exact zero.
+- Tests: Mix-0 and bypass nulls for every unit, delay time ±1 sample (free + synced, host transport), 110 % feedback bounded in both modes with ping-pong, RT60 within ±20 % (Plate and Spring, 0.6–4 s), silence-after-tail cost and exact zero, chorus stereo/modes, FX chain block-size invariance and tails.
+
 ## [v0.9] — 2026-12-05 — M9 Global chain
 - Master chain in SPEC §3 order: voice sum → Chord Drive → [Squash pre] → (FX, M10) → [Squash post] → Width → Output gain → Console → safety limiter.
 - Chord Drive (`cd_*`): one saturation stage on the summed voices, types Tape / Tube / Op-Amp / Transformer / Hard Clip / Console, own 4× oversampling, Drive / Tone / Mix / Output, auto-gain, exact bypass (default).

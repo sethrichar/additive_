@@ -18,8 +18,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M7 Feedback + External In | done (v0.7) |
 | M8 Modulation | done (v0.8) |
 | M9 Global chain | done (v0.9) |
-| M10 FX | in progress |
-| M11–M14 | not started |
+| M10 FX | done (v0.10) |
+| M11 Performance | in progress |
+| M12–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -42,8 +43,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M9: `Master.h/.cpp` — Chord Drive (6 types, own 4×, auto-gain, exact bypass), Squash (LR4 3-band up/down compressor, Pre/Post-FX, Depth 0 exact bypass), Width (M/S), safety limiter (−0.3 dBFS instant attack, bit-transparent below), NaN guards per voice and master; Synth global chain in SPEC §3 order with a test-only FX hook where M10's effects go. 83 tests pass; pack renders/v0.9 (95 files). Tag v0.9.
 
+- M10: `Effects.h/.cpp` — Chorus (I/II/I+II BBD), Delay (BBD/Tape, sync, ping-pong, saturated feedback), Reverb (Dattorro plate / dispersive spring), inserted Chorus → Delay → Reverb in the master chain, flush-to-zero tails. 89 tests pass; pack renders/v0.10 (106 files). Tag v0.10.
+
 ## Next
-- M10: FX in fixed order Chorus (BBD-style two-button, modes I/II/I+II, stereo, HF rolloff, optional hiss) → Delay (BBD / Tape modes, 1 ms–2 s or tempo sync, feedback 0–110 % saturated, tone, wow/flutter, ping-pong) → Reverb (Plate: size/decay/pre-delay/damping; Spring: tension/decay/drip with dispersive allpass chirp); every unit Bypass + Mix; acceptance per BUILD_PLAN M10.
+- M11: performance and robustness per BUILD_PLAN M11 (CPU budget, voice stealing under load, sample-rate changes, denormals, long-run fuzz, pluginval strictness).
 
 ## Open questions
 - See BLOCKERS.md.
