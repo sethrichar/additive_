@@ -124,3 +124,37 @@ TEST_CASE("M7: the sidechain bus enables, Thru mode renders it with no notes, an
     CHECK(peak > 0.1);
     p.releaseResources();
 }
+
+namespace {
+struct TestPlayHead : juce::AudioPlayHead
+{
+    double bpm = 120.0, ppq = 0.0; bool playing = true;
+    juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setIsPlaying(playing); p.setBpm(bpm); p.setPpqPosition(ppq); return p; }
+};
+}
+
+TEST_CASE("M8: a tempo-synced LFO follows the host playhead through processBlock")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    p.setPlayConfigDetails(0, 2, 48000.0, 64);
+    TestPlayHead ph; ph.bpm = 90.0; p.setPlayHead(&ph);
+    p.prepareToPlay(48000.0, 64);
+    p.apvts().getParameter("lfo1_sync")->setValueNotifyingHost(1.0f);
+    p.apvts().getParameter("lfo1_div")->setValueNotifyingHost(p.apvts().getParameter("lfo1_div")->convertTo0to1(7.0f));   // 1/8 at 90 bpm = 3 Hz
+    juce::AudioBuffer<float> buf(2, 64); juce::MidiBuffer midi;
+    std::vector<double> x;
+    for (int blk = 0; blk < 48000 * 6 / 64; ++blk)
+    {
+        ph.ppq = double(blk * 64) / 48000.0 * 90.0 / 60.0;
+        buf.clear(); p.processBlock(buf, midi);
+        x.push_back(p.synth().globalLfo(0));
+    }
+    // Rising crossings of 0 -> rate.
+    double first = -1, last = -1; int count = 0; const double dt = 64.0 / 48000.0;
+    for (size_t i = 1; i < x.size(); ++i) if (x[i - 1] < 0.0 && x[i] >= 0.0) { const double t = (double(i - 1) + (0.0 - x[i - 1]) / (x[i] - x[i - 1])) * dt; if (first < 0) first = t; last = t; ++count; }
+    const double rate = double(count - 1) / (last - first);
+    INFO("rate " << rate);
+    CHECK(std::fabs(rate - 3.0) / 3.0 < 0.005);
+    p.setPlayHead(nullptr); p.releaseResources();
+}

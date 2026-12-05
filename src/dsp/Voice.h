@@ -8,6 +8,7 @@
 #include "dsp/Envelope.h"
 #include "dsp/Matrix.h"
 #include "dsp/Filters.h"
+#include "dsp/Modulation.h"
 #include "dsp/Oversampler.h"
 #include <array>
 #include <vector>
@@ -21,6 +22,11 @@ struct VoiceShared
     float  pitchBend = 0.0f;      // -1..1
     float  modWheel = 0.0f;
     float  channelPressure = 0.0f;
+    // Modulation context for the current control tick (SPEC §14).
+    std::array<float, kNumLfos> globalLfo{};   // values of the global (non-poly) LFOs
+    double bpm = 120.0;
+    double ppq = 0.0;             // host position at this tick (quarter notes)
+    bool   playing = false, ppqValid = false;
 };
 
 class Voice
@@ -37,8 +43,16 @@ public:
     void noteOff();
     void kill();
 
-    // Called on the control-rate grid (every kControlInterval base samples) and at note events.
+    // Control tick (every kControlInterval base samples): advance the per-voice LFOs, rebuild the source
+    // vector, apply the mod matrix to `base` (-> params()) and update every control-rate consumer.
+    void controlTick(const ParamValues& base, const VoiceShared& g);
+    // Control-rate consumers (called by controlTick / noteOn with the already-modulated values).
     void updateControl(const ParamValues& p, const VoiceShared& g);
+    // Modulated parameter values this voice is currently using.
+    const ParamValues& params() const noexcept { return modP_; }
+    const ModSources& sources() const noexcept { return src_; }
+    float lfo(int i) const noexcept { return lfos_[size_t(i)].value(); }
+    float randomPerNote() const noexcept { return random_; }
     // Render `nBase` base-rate samples (internally at the oversampled rate), ADDING into out.
     // `extOs` = external (sidechain) input at the proc rate, nBase * oversampling samples, or nullptr.
     void render(float* out, int nBase, const ParamValues& p, const float* extOs);
@@ -71,6 +85,7 @@ public:
     void  setPolyPressure(float v) noexcept { polyPressure_ = v; }
 
 private:
+    void computeModulation(const ParamValues& base, const VoiceShared& g, bool advanceLfos);
     void startGlide(double fromSemis, double toSemis, const ParamValues& p);
     void updateFilters(const ParamValues& p, bool snap);
     ADSR::Settings envSettings(const ParamValues& p, P first) const noexcept;
@@ -95,6 +110,12 @@ private:
     float fbZ_ = 0.0f, fbDcX1_ = 0.0f, fbDcY1_ = 0.0f, fbDcR_ = 0.999f, fbLp_ = 0.0f, fbLpCoeff_ = 0.03f, fbSign_ = 1.0f;
     int fbTap_ = 0;
     Smoother fbAmt_, fbTone_, extLvl_;
+    // Modulation (SPEC §14)
+    std::array<LFO, kNumLfos> lfos_;
+    ModSources src_;
+    ParamValues modP_{};
+    Rng noteRng_{ 99u };
+    float random_ = 0.0f;
     std::vector<float> osBuf_, ampBuf_, baseBuf_;
     int osFactor_ = 1, maxBaseBlock_ = 0;
     uint32_t seed_ = 1;

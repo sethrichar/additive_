@@ -143,7 +143,7 @@ TEST_CASE("M4: Console type adds even harmonics and saturates low end first")
     CHECK(thdLo > thdHi + 3.0);
 }
 
-TEST_CASE("M4/M6/M7: every type, filter, feedback and ext-in setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
+TEST_CASE("M4/M6/M7/M8: every type, filter, feedback, ext-in and modulation setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
 {
     Synth synth; ParamValues p = defaultParams();
     p[size_t(P::env2_attack)] = 0.005f; p[size_t(P::env2_release)] = 0.2f;
@@ -177,6 +177,19 @@ TEST_CASE("M4/M6/M7: every type, filter, feedback and ext-in setting survives a 
             // Feedback + External In (M7): up to 110 %, both taps, both ext modes.
             p[size_t(P::fb_amount)] = uni(0.0f, 1.1f); p[size_t(P::fb_tap)] = float(rng() % 2); p[size_t(P::fb_tone)] = uni(-1.0f, 1.0f); p[size_t(P::fb_invert)] = float(rng() % 2);
             p[size_t(P::ext_mode)] = float(rng() % 2); p[size_t(P::ext_level)] = uni(0.0f, 1.0f);
+            // Modulation (M8): random LFO settings and 16 random slots (any source, any destination index, any Via).
+            for (int l = 0; l < 3; ++l)
+            {
+                const size_t b = size_t(offsetParam(P::lfo1_shape, l, kLfoStride));
+                p[b] = float(rng() % 7); p[b + 1] = std::exp2(uni(std::log2(0.01f), std::log2(50.0f))); p[b + 2] = float(rng() % 2); p[b + 3] = float(rng() % 24);
+                p[b + 4] = float(rng() % 2); p[b + 5] = float(rng() % 2); p[b + 6] = uni(0.0f, 360.0f); p[b + 7] = uni(0.0f, 2.0f); p[b + 8] = float(rng() % 2);
+            }
+            for (int m = 0; m < 16; ++m)
+            {
+                const size_t b = size_t(offsetParam(P::mod1_src, m, kModStride));
+                p[b] = float(rng() % 18); p[b + 1] = float(rng() % 1024); p[b + 2] = uni(-1.0f, 1.0f); p[b + 3] = float(rng() % 18);
+            }
+            p[size_t(P::macro1)] = uni(0.0f, 1.0f); p[size_t(P::macro2)] = uni(0.0f, 1.0f);
             for (int s = 0; s < 4; ++s)
             {
                 const size_t b = size_t(offsetParam(P::mx1_type, s, kSlotStride));
@@ -194,7 +207,8 @@ TEST_CASE("M4/M6/M7: every type, filter, feedback and ext-in setting survives a 
             synth.setParams(p);
         }
         for (int i = 0; i < block; ++i) sc[size_t(i)] = 0.5f * float(std::sin(2.0 * kPiD * 110.0 * double(pos + i) / sr));
-        synth.process(L.data(), R.data(), block, sc.data(), sc.data(), evs.data(), int(evs.size()), Transport{});
+        Transport tr; tr.playing = (pos / 48000) % 2 == 0; tr.ppqValid = true; tr.bpm = 100.0 + float(pos % 7000) / 100.0f; tr.ppq = double(pos) / sr * 2.0;
+        synth.process(L.data(), R.data(), block, sc.data(), sc.data(), evs.data(), int(evs.size()), tr);
         evs.clear();
         for (int i = 0; i < block; ++i)
         {

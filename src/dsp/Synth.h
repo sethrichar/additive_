@@ -38,8 +38,14 @@ public:
     int numActiveVoices() const noexcept;
     int numHeldNotes() const noexcept { return int(heldCount_); }
     int oversampling() const noexcept { return osFactor_; }
+    // Modulation introspection (tests / UI): global LFO values, the modulated values the global stages use,
+    // and the modulated values a voice uses.
+    float globalLfo(int i) const noexcept { return globalLfos_[size_t(i)].value(); }
+    const ParamValues& globalParams() const noexcept { return globalP_; }
+    const ParamValues& voiceParams(int i) const noexcept { return voices_[size_t(i)].params(); }
 
 private:
+    void modulationTick();
     void handleEvent(const MidiEvent& e);
     void noteOn(int note, float vel, int channel);
     void noteOff(int note);
@@ -56,7 +62,12 @@ private:
     uint64_t orderCounter_ = 0;
 
     ParamValues params_{};
+    ParamValues globalP_{};            // params_ with the mod matrix applied for global destinations (most recent voice's sources)
     VoiceShared shared_;
+    Transport transport_;
+    int blockPos_ = 0;                 // base samples since the block start (for the host position at a tick)
+    std::array<LFO, kNumLfos> globalLfos_;
+    int lastVoice_ = -1;               // most recently triggered voice: its per-voice sources drive global destinations
     std::array<Voice, kMaxVoices> voices_;
     Voice thruVoice_;                  // External In "Thru" (SPEC §6.4): always on, outside the allocator
     bool thruStarted_ = false;

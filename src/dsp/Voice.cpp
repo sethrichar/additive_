@@ -24,6 +24,8 @@ void Voice::setOversampling(int factor)
     amp_.setSampleRate(procRate_);
     for (auto& e : envs_) e.setSampleRate(procRate_);
     for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_, &fbAmt_, &fbTone_, &extLvl_ }) s->setTimeMs(5.0f, procRate_);
+    for (int i = 0; i < kNumLfos; ++i) lfos_[size_t(i)].prepare(baseRate_ / double(kControlInterval), seed_ * 31u + uint32_t(i) * 101u + 1u);
+    noteRng_ = Rng(seed_ * 7u + 3u);
     fbDcR_ = 1.0f - float(2.0 * kPiD * 5.0 / procRate_);                     // 5 Hz DC blocker in the loop
     fbLpCoeff_ = 1.0f - std::exp(-float(2.0 * kPiD * 1000.0 / procRate_));  // tilt pivot ~1 kHz
     matrix_.prepare(procRate_, baseRate_);
@@ -45,6 +47,7 @@ void Voice::reset()
     f1_.reset(); f2_.reset();
     fbZ_ = fbDcX1_ = fbDcY1_ = fbLp_ = 0.0f;
     thru_ = false;
+    polyPressure_ = 0.0f; src_ = ModSources{};
 }
 
 namespace {
@@ -73,9 +76,21 @@ void Voice::startGlide(double fromSemis, double toSemis, const ParamValues& p)
     pitchStep_ = (toSemis - pitchCur_) / double(glideSamplesLeft_);
 }
 
-void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, const VoiceShared& g, bool retrigger, double glideFromSemis, uint64_t order)
+void Voice::noteOn(int note, float velocity, int channel, const ParamValues& base, const VoiceShared& g, bool retrigger, double glideFromSemis, uint64_t order)
 {
     note_ = note; velocity_ = velocity; channel_ = channel; order_ = order; released_ = false;
+    const bool wasActive = amp_.isActive();
+    random_ = noteRng_.nextFloat();
+    polyPressure_ = 0.0f;
+    // Poly LFOs with Retrigger restart at their start phase on every note-on (SPEC §14).
+    for (int i = 0; i < kNumLfos; ++i)
+    {
+        const LfoSettings ls = lfoSettings(base, i);
+        lfos_[size_t(i)].setSettings(ls, g.bpm);
+        if (ls.poly && (ls.retrigger || !wasActive)) lfos_[size_t(i)].reset();
+    }
+    computeModulation(base, g, false);
+    const ParamValues& p = modP_;
     startGlide(glideFromSemis, double(note), p);
     amp_.set(envSettings(p, P::env2_attack));
     for (int i = 0; i < 6; ++i) if (i != 1) envs_[size_t(i)].set(envSettings(p, kEnvBase[i]));
@@ -109,9 +124,12 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
     if (fresh) updateFilters(p, true);     // snap cutoffs/coefficients: no ramp from the previous note
 }
 
-void Voice::changeNote(int note, const ParamValues& p, const VoiceShared& g, bool retrigger, float velocity)
+void Voice::changeNote(int note, const ParamValues& base, const VoiceShared& g, bool retrigger, float velocity)
 {
     note_ = note; released_ = false;
+    if (retrigger) { random_ = noteRng_.nextFloat(); for (int i = 0; i < kNumLfos; ++i) if (lfoSettings(base, i).poly) lfos_[size_t(i)].reset(); }
+    computeModulation(base, g, false);
+    const ParamValues& p = modP_;
     startGlide(pitchCur_, double(note), p);
     if (retrigger)
     {
@@ -135,6 +153,49 @@ void Voice::kill()
     for (auto& e : envs_) e.kill();
     released_ = true;
     tailOs_ = 0;
+}
+
+void Voice::controlTick(const ParamValues& base, const VoiceShared& g)
+{
+    computeModulation(base, g, true);
+    updateControl(modP_, g);
+}
+
+// Build the source vector (SPEC §14) and apply the mod matrix. Per-voice sources: ENV4-6, poly LFOs,
+// velocity, key, random-per-note, poly aftertouch. Global ones come from the shared state / parameters.
+void Voice::computeModulation(const ParamValues& base, const VoiceShared& g, bool advanceLfos)
+{
+    for (int i = 0; i < kNumLfos; ++i)
+    {
+        const LfoSettings ls = lfoSettings(base, i);
+        LFO& l = lfos_[size_t(i)];
+        l.setSettings(ls, g.bpm);
+        float v;
+        if (ls.poly)
+        {
+            if (advanceLfos)
+            {
+                // Sync without Retrigger locks to the host grid; with Retrigger the phase belongs to the note.
+                const double hostPhase = (ls.sync && g.playing && g.ppqValid && !ls.retrigger)
+                    ? (g.ppq / syncDivisionBeats(ls.division)) - std::floor(g.ppq / syncDivisionBeats(ls.division)) : -1.0;
+                l.tick(hostPhase);
+            }
+            v = l.value();
+        }
+        else v = g.globalLfo[size_t(i)];
+        src_[ModSrc(int(ModSrc::Lfo1) + i)] = v;
+    }
+    src_[ModSrc::Env4] = envOut_[3]; src_[ModSrc::Env5] = envOut_[4]; src_[ModSrc::Env6] = envOut_[5];
+    src_[ModSrc::Velocity] = velocity_;
+    src_[ModSrc::Key] = float(note_) / 127.0f;
+    src_[ModSrc::Random] = random_;
+    src_[ModSrc::ModWheel] = g.modWheel;
+    src_[ModSrc::PitchBend] = g.pitchBend;
+    src_[ModSrc::Aftertouch] = g.channelPressure;
+    src_[ModSrc::PolyAftertouch] = polyPressure_;
+    src_[ModSrc::Macro1] = pf(base, P::macro1); src_[ModSrc::Macro2] = pf(base, P::macro2);
+    src_[ModSrc::Macro3] = pf(base, P::macro3); src_[ModSrc::Macro4] = pf(base, P::macro4);
+    applyModMatrix(base, src_, modP_);
 }
 
 void Voice::updateControl(const ParamValues& p, const VoiceShared& g)

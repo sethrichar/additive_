@@ -7,6 +7,7 @@
 //                   [--var-blocks seed]   (randomised block sizes, for block-size invariance tests)
 //                   [--sweep id:from:to:startSec:endSec]   (linear parameter automation, per block)
 //                   [--ext-sine Hz:level]                 (feed a sine into the sidechain bus, for External In)
+//                   [--bpm X]                             (host transport: playing at X bpm from ppq 0, for tempo sync)
 //
 // Exit code 0 on success. Non-finite output exits 2 (and is reported in JSON).
 
@@ -21,6 +22,17 @@
 struct NoteSpec { int note; double start, len; float vel; };
 struct SweepSpec { juce::String id; float from, to; double start, end; };
 
+// Minimal playhead: playing from ppq 0 at a fixed tempo (tempo-sync tests).
+struct RenderPlayHead : juce::AudioPlayHead
+{
+    double bpm = 120.0, ppq = 0.0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo pos; pos.setIsPlaying(true); pos.setBpm(bpm); pos.setPpqPosition(ppq); pos.setTimeInSamples(juce::int64(0));
+        return pos;
+    }
+};
+
 static juce::File resolve(const juce::String& path)
 {
     return juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File::getCurrentWorkingDirectory().getChildFile(path);
@@ -30,7 +42,7 @@ static void usage()
 {
     std::cerr << "additive_render --out file.wav [--json out.json] [--sr Hz] [--block N] [--dur s]\n"
                  "  [--note N:start:len[:vel]]... [--midi file.mid] [--param id=value]... [--preset file.xml]\n"
-                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1] [--ext-sine Hz:level]\n";
+                 "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1] [--ext-sine Hz:level] [--bpm X]\n";
 }
 
 int main(int argc, char** argv)
@@ -40,7 +52,7 @@ int main(int argc, char** argv)
     juce::String outPath, jsonPath, midiPath, presetPath;
     double sr = 48000.0, dur = 2.0, analyzeFrom = -1.0, analyzeLen = -1.0, f0 = 0.0;
     int block = 512, numHarm = 32; unsigned varSeed = 0; bool varBlocks = false;
-    double extHz = 0.0; float extLevel = 0.5f;
+    double extHz = 0.0; float extLevel = 0.5f; double bpm = 0.0;
     std::vector<NoteSpec> notes;
     std::vector<std::pair<juce::String, float>> params;
     std::vector<SweepSpec> sweeps;
@@ -61,6 +73,7 @@ int main(int argc, char** argv)
         else if (a == "--f0") f0 = next().getDoubleValue();
         else if (a == "--harmonics") numHarm = next().getIntValue();
         else if (a == "--var-blocks") { varBlocks = true; varSeed = unsigned(next().getIntValue()); }
+        else if (a == "--bpm") bpm = next().getDoubleValue();
         else if (a == "--ext-sine") { auto t = juce::StringArray::fromTokens(next(), ":", ""); if (t.size() < 2) { usage(); return 1; } extHz = t[0].getDoubleValue(); extLevel = t[1].getFloatValue(); }
         else if (a == "--note")
         {
@@ -136,6 +149,8 @@ int main(int argc, char** argv)
     juce::AudioBuffer<float> out(2, totalSamples);
     out.clear();
 
+    RenderPlayHead playHead; playHead.bpm = bpm;
+    if (bpm > 0.0) proc.setPlayHead(&playHead);
     proc.prepareToPlay(sr, block);
     std::mt19937 rng(varSeed);
     int pos = 0, evIdx = 0; bool nonFinite = false;
@@ -167,6 +182,7 @@ int main(int argc, char** argv)
                 const float v = extLevel * float(std::sin(2.0 * juce::MathConstants<double>::pi * extHz * double(pos + i) / sr));
                 sub.setSample(0, i, v); sub.setSample(1, i, v);
             }
+        playHead.ppq = double(pos) / sr * bpm / 60.0;
         proc.processBlock(sub, midi);
         for (int ch = 0; ch < 2; ++ch)
         {
@@ -176,6 +192,7 @@ int main(int argc, char** argv)
         pos += n;
     }
     proc.releaseResources();
+    proc.setPlayHead(nullptr);
 
     // Write WAV (24-bit).
     {
