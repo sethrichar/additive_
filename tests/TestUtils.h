@@ -39,6 +39,7 @@ inline std::vector<float> render(additive::dsp::Synth& synth, additive::dsp::Par
     std::stable_sort(evs.begin(), evs.end(), [](auto& a, auto& b) { return a.sample < b.sample; });
     synth.setParams(p);
     synth.prepare(o.sr, o.block);
+    synth.setSafetyLimiter(false);   // engine tests measure the raw path; the limiter has its own tests (M9)
     std::mt19937 rng(o.seed);
     int pos = 0; size_t ei = 0;
     std::vector<MidiEvent> blockEvs;

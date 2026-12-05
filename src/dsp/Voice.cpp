@@ -359,6 +359,9 @@ void Voice::render(float* out, int nBase, const ParamValues& p, const float* ext
     // 7. Decimate to base rate and accumulate
     float* base = baseBuf_.data();
     decim_.process(buf, base, nBase);
+    // NaN/Inf guard (SPEC §13): a voice that produced a non-finite sample is killed and contributes nothing.
+    for (int i = 0; i < nBase; ++i)
+        if (!std::isfinite(base[i])) { kill(); matrix_.reset(); f1_.reset(); f2_.reset(); decim_.reset(); fbZ_ = fbDcX1_ = fbDcY1_ = fbLp_ = 0.0f; tailOs_ = 0; return; }
     for (int i = 0; i < nBase; ++i) out[i] += base[i];
 }
 

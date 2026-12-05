@@ -48,7 +48,7 @@ double measureRateHz(const std::vector<double>& x, double dt)
 struct Rig
 {
     Synth synth; ParamValues p; std::vector<float> L, R; Transport tr;
-    explicit Rig(ParamValues params) : p(std::move(params)) { synth.setParams(p); synth.prepare(kSr, 64); L.assign(64, 0.0f); R.assign(64, 0.0f); }
+    explicit Rig(ParamValues params) : p(std::move(params)) { synth.setParams(p); synth.prepare(kSr, 64); synth.setSafetyLimiter(false); L.assign(64, 0.0f); R.assign(64, 0.0f); }
     void event(MidiEvent e) { e.sampleOffset = 0; synth.setParams(p); synth.process(L.data(), R.data(), kControlInterval, nullptr, nullptr, &e, 1, tr); }
     void on(int note, float vel = 0.8f) { MidiEvent e; e.type = MidiType::NoteOn; e.note = uint8_t(note); e.value = vel; event(e); }
     void off(int note) { MidiEvent e; e.type = MidiType::NoteOff; e.note = uint8_t(note); event(e); }

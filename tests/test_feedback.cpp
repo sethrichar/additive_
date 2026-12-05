@@ -26,7 +26,7 @@ ParamValues base()
 struct SideOpts { double sr = 48000.0; int block = 64; double dur = 1.0; double extHz = 0.0; float extLevel = 0.0f; bool variable = false; unsigned seed = 1; };
 std::vector<float> renderSide(ParamValues p, const std::vector<Note>& notes, const SideOpts& o)
 {
-    Synth synth; synth.setParams(p); synth.prepare(o.sr, o.block);
+    Synth synth; synth.setParams(p); synth.prepare(o.sr, o.block); synth.setSafetyLimiter(false);
     const int total = int(o.dur * o.sr + 0.5);
     std::vector<float> L(size_t(total), 0.0f), R(size_t(total), 0.0f), scL(size_t(o.block), 0.0f), scR(size_t(o.block), 0.0f);
     struct Ev { int sample; MidiEvent e; }; std::vector<Ev> evs;

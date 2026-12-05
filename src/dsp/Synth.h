@@ -4,6 +4,7 @@
 #include "dsp/MidiEvent.h"
 #include "dsp/Params.h"
 #include "dsp/Voice.h"
+#include "dsp/Master.h"
 #include "console/Console.h"
 #include <vector>
 #include <array>
@@ -43,6 +44,13 @@ public:
     float globalLfo(int i) const noexcept { return globalLfos_[size_t(i)].value(); }
     const ParamValues& globalParams() const noexcept { return globalP_; }
     const ParamValues& voiceParams(int i) const noexcept { return voices_[size_t(i)].params(); }
+    // Test hooks. The FX hook runs where the FX chain sits (SPEC §3: between Chord Drive / Squash-pre and
+    // Squash-post / Width) until M10 provides the real effects; the limiter switch lets raw-path tests
+    // measure pre-limiter levels. Neither is reachable from the plugin.
+    using FxHook = void (*)(void* ctx, float* L, float* R, int n);
+    void setFxHookForTests(FxHook fn, void* ctx) noexcept { fxHook_ = fn; fxCtx_ = ctx; }
+    void setSafetyLimiter(bool on) noexcept { limiterOn_ = on; }
+    float limiterGain() const noexcept { return limiter_.gain(); }
 
 private:
     void modulationTick();
@@ -82,7 +90,14 @@ private:
     std::vector<float> extMono_, extOs_;   // sidechain: base-rate mono, then upsampled to the proc rate
     Interpolator extUp_;
     Smoother outGain_;
+    std::vector<float> rBuf_;          // right channel scratch when the host gives us mono
+    ChordDrive chord_;
+    Squash squash_;
+    Width width_;
+    FxHook fxHook_ = nullptr; void* fxCtx_ = nullptr;
     console::Console console_;         // master Console: always the last tone stage (SPEC §12.4)
+    SafetyLimiter limiter_;            // protection only (SPEC §13), after Console
+    bool limiterOn_ = true;
 };
 
 } // namespace additive::dsp

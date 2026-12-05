@@ -47,7 +47,7 @@ struct Held
     Synth synth; ParamValues p; std::vector<float> L, R; Transport tr;
     explicit Held(ParamValues params, int note) : p(std::move(params))
     {
-        synth.setParams(p); synth.prepare(48000.0, 64); L.assign(64, 0.0f); R.assign(64, 0.0f);
+        synth.setParams(p); synth.prepare(48000.0, 64); synth.setSafetyLimiter(false); L.assign(64, 0.0f); R.assign(64, 0.0f);
         MidiEvent e; e.type = MidiType::NoteOn; e.note = uint8_t(note); e.value = 0.8f;
         synth.process(L.data(), R.data(), 64, nullptr, nullptr, &e, 1, tr);
         settle();

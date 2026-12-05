@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "TestUtils.h"
+#include "dsp/Master.h"
 #include "dsp/Matrix.h"
 #include <cmath>
 #include <random>
@@ -143,7 +144,7 @@ TEST_CASE("M4: Console type adds even harmonics and saturates low end first")
     CHECK(thdLo > thdHi + 3.0);
 }
 
-TEST_CASE("M4/M6/M7/M8: every type, filter, feedback, ext-in and modulation setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
+TEST_CASE("M4/M6/M7/M8/M9: every type, filter, feedback, ext-in, modulation and master setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
 {
     Synth synth; ParamValues p = defaultParams();
     p[size_t(P::env2_attack)] = 0.005f; p[size_t(P::env2_release)] = 0.2f;
@@ -190,6 +191,13 @@ TEST_CASE("M4/M6/M7/M8: every type, filter, feedback, ext-in and modulation sett
                 p[b] = float(rng() % 18); p[b + 1] = float(rng() % 1024); p[b + 2] = uni(-1.0f, 1.0f); p[b + 3] = float(rng() % 18);
             }
             p[size_t(P::macro1)] = uni(0.0f, 1.0f); p[size_t(P::macro2)] = uni(0.0f, 1.0f);
+            // Master chain (M9): hot output, random Chord Drive / Squash / Width; the limiter must hold -0.3 dBFS.
+            p[size_t(P::output_gain)] = uni(0.0f, 24.0f); p[size_t(P::width)] = uni(0.0f, 2.0f);
+            p[size_t(P::cd_bypass)] = float(rng() % 2); p[size_t(P::cd_type)] = float(rng() % 6); p[size_t(P::cd_drive)] = uni(0.0f, 48.0f); p[size_t(P::cd_tone)] = uni(-1.0f, 1.0f); p[size_t(P::cd_mix)] = uni(0.0f, 1.0f); p[size_t(P::cd_output)] = uni(-12.0f, 12.0f);
+            p[size_t(P::sq_depth)] = uni(0.0f, 1.0f); p[size_t(P::sq_time)] = uni(0.0f, 1.0f); p[size_t(P::sq_up)] = uni(0.0f, 1.0f); p[size_t(P::sq_down)] = uni(0.0f, 1.0f);
+            p[size_t(P::sq_gain_lo)] = uni(-12.0f, 12.0f); p[size_t(P::sq_gain_mid)] = uni(-12.0f, 12.0f); p[size_t(P::sq_gain_hi)] = uni(-12.0f, 12.0f); p[size_t(P::sq_in)] = uni(-12.0f, 12.0f); p[size_t(P::sq_out)] = uni(-12.0f, 12.0f);
+            p[size_t(P::sq_low_x)] = uni(40.0f, 400.0f); p[size_t(P::sq_high_x)] = uni(1000.0f, 8000.0f); p[size_t(P::sq_position)] = float(rng() % 2);
+            p[size_t(P::con_input)] = uni(0.0f, 1.0f); p[size_t(P::con_output)] = uni(-12.0f, 12.0f);
             for (int s = 0; s < 4; ++s)
             {
                 const size_t b = size_t(offsetParam(P::mx1_type, s, kSlotStride));
@@ -218,5 +226,6 @@ TEST_CASE("M4/M6/M7/M8: every type, filter, feedback, ext-in and modulation sett
     }
     INFO("peak " << peak);
     CHECK(finite);
-    CHECK(peak < 100.0);
+    CHECK(peak <= double(SafetyLimiter::threshold()) + 1.0e-6);   // M9: the protection limiter holds -0.3 dBFS under a hot fuzz
+    CHECK(peak > 0.5);
 }

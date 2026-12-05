@@ -99,3 +99,13 @@ r m8_poly_retrig_chord     --note 48:0:3 --note 55:0.5:2.5 --note 60:1:2 --dur 3
 r m8_velocity_to_drive     --note 48:0:0.8:0.2 --note 48:1:0.8:0.6 --note 48:2:0.8:1.0 --dur 3.2 --param osc1_shape=0.5 --param env2_velocity=0 --param mx1_type=1 --param mx1_bypass=0 --param mod1_src=7 --param mod1_dst=75 --param mod1_amount=0.8
 r m8_env4_to_shape         --note 48:0:3 --dur 3.5 --param osc1_shape=0 --param env2_velocity=0 --param env4_attack=1.5 --param env4_decay=1 --param env4_sustain=0.2 --param mod1_src=1 --param mod1_dst=7 --param mod1_amount=0.75
 r m8_macro_via_wheel       --note 48:0:3 --dur 3.5 $M8 --param macro1=1 --param mod1_src=14 --param mod1_dst=130 --param mod1_amount=0.5 --param mod1_via=10 --sweep macro2:0:1:0.5:3 --param mod2_src=15 --param mod2_dst=130 --param mod2_amount=0
+# --- M9: master chain ---
+CH="--note 48:0:2 --note 52:0:2 --note 55:0:2 --dur 2.5 --param osc1_shape=0.5 --param env2_velocity=0"
+r m9_chord_dry            $CH
+for t in 0 1 2 3 4 5; do r m9_chord_drive_type$t $CH --param cd_bypass=0 --param cd_type=$t --param cd_drive=24; done
+r m9_chord_drive_sweep    --note 48:0:4 --note 52:0:4 --note 55:0:4 --dur 4.5 --param osc1_shape=0.5 --param env2_velocity=0 --param cd_bypass=0 --param cd_type=1 --sweep cd_drive:0:48:0.5:4
+r m9_squash_pre_deep      $CH --param sq_depth=1 --param sq_up=1 --param sq_down=1 --param sq_time=0.3 --param sq_position=0
+r m9_squash_post_deep     $CH --param sq_depth=1 --param sq_up=1 --param sq_down=1 --param sq_time=0.3 --param sq_position=1
+r m9_squash_tilt_bands    $CH --param sq_depth=0.5 --param sq_gain_lo=6 --param sq_gain_hi=-6
+r m9_limiter_hot_plus24   $CH --param output_gain=24 --param cd_bypass=0 --param cd_type=4 --param cd_drive=36
+r m9_console_last_eq      --note 36:0:2 --dur 2.5 --param osc1_shape=0 --param env2_velocity=0 --param cd_bypass=0 --param cd_type=4 --param cd_drive=36 --param con_high_gain=16 --param output_gain=-12

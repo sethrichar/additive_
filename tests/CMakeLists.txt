@@ -10,6 +10,7 @@ add_executable(additive_engine_tests
   test_filters.cpp
   test_feedback.cpp
   test_modulation.cpp
+  test_master.cpp
 )
 target_link_libraries(additive_engine_tests PRIVATE additive_dsp additive_analysis console Catch2::Catch2WithMain)
 catch_discover_tests(additive_engine_tests TEST_PREFIX "engine.")
