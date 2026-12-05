@@ -18,6 +18,9 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    // Bypassed = silence. An instrument has no main input to delay, so the reported oversampling latency needs no
+    // matching delay line here (JUCE's default asserts whenever latency is non-zero).
+    void processBlockBypassed(juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { b.clear(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -4,6 +4,12 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v1.0.0] — 2026-12-05 — M14 release candidate (tags v0.14 and v1)
+- `MANUAL.md` (user manual, generic names only), `RELEASE_NOTES.md`.
+- `scripts/release.sh`: Release universal build, ad-hoc signed and verified, zipped into `dist/` with the docs. Plugin version 1.0.0.
+- Bypass outputs silence instead of asserting about latency (`processBlockBypassed` override).
+- BLOCKERS: Developer ID signing, notarization, installer and a listening pass are the remaining human steps.
+
 ## [v0.13] — 2026-12-05 — M13 Presets
 - Factory bank: Init + 30 presets (Bass 5, Lead 5, Pad 5, Keys 4, Pluck 4, Drone 3, FX 4) as JSON in `presets/factory/`, embedded in the plugin; user presets in `~/Library/Audio/Presets/Richardson Media Solutions/additive_/`.
 - Preset bar: prev / next, click the name for a category menu (plus Save as user preset…, Show user presets folder, Rescan), Save…, Init. The old Save/Load-state-file buttons are gone.
