@@ -1,0 +1,50 @@
+# JUCE wrapper around the pure DSP core.
+juce_add_plugin(additive_
+  PRODUCT_NAME                "additive_"
+  COMPANY_NAME                "Richardson Media Solutions"
+  COMPANY_WEBSITE             "https://richardsonmediasolutions.com"
+  BUNDLE_ID                   "com.richardsonmediasolutions.additive"
+  PLUGIN_MANUFACTURER_CODE    Rmsl
+  PLUGIN_CODE                 Adt1
+  FORMATS                     VST3 AU Standalone
+  IS_SYNTH                    TRUE
+  NEEDS_MIDI_INPUT            TRUE
+  NEEDS_MIDI_OUTPUT           FALSE
+  IS_MIDI_EFFECT              FALSE
+  EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  COPY_PLUGIN_AFTER_BUILD     TRUE
+  AU_MAIN_TYPE                kAudioUnitType_MusicDevice
+  VST3_CATEGORIES             Instrument Synth
+  VST3_AUTO_MANIFEST          FALSE
+  HARDENED_RUNTIME_ENABLED    TRUE
+  MICROPHONE_PERMISSION_ENABLED TRUE
+)
+
+target_sources(additive_ PRIVATE
+  PluginProcessor.cpp
+  ../ui/PluginEditor.cpp
+)
+
+target_include_directories(additive_ PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+target_compile_definitions(additive_ PUBLIC
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_VST3_CAN_REPLACE_VST2=0
+  JUCE_DISPLAY_SPLASH_SCREEN=0
+  JUCE_REPORT_APP_USAGE=0
+  JUCE_STRICT_REFCOUNTEDPOINTER=1
+)
+
+target_link_libraries(additive_
+  PRIVATE
+    additive_dsp
+    console
+  PUBLIC
+    juce::juce_audio_utils
+    juce::juce_audio_processors
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_lto_flags
+    juce::juce_recommended_warning_flags
+)

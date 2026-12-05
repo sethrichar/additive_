@@ -1,0 +1,18 @@
+# build outputs
+build/
+build-*/
+cmake-build-*/
+renders/
+# fetched binaries
+tools/pluginval/
+# IDE / OS
+.DS_Store
+.vscode/
+.idea/
+*.xcworkspace
+xcuserdata/
+# JUCE generated
+JuceLibraryCode/
+# misc
+*.log
+*.swp

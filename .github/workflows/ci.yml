@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+  pull_request:
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Cache FetchContent
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DADDITIVE_UNIVERSAL=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Render smoke
+        run: ./build/bin/additive_render --out renders/ci/smoke.wav --json renders/ci/smoke.json --note 60:0:1 --dur 1.5
+      - name: Validate (pluginval + auval)
+        run: scripts/validate.sh 5
