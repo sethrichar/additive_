@@ -35,6 +35,8 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    static void migrateState(juce::ValueTree& tree, int fromVersion);
+    static constexpr int stateVersion() { return 1; }
 
     juce::AudioProcessorValueTreeState& apvts() { return apvts_; }
     dsp::Synth& synth() { return synth_; }

@@ -1,11 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include "plugin/PluginProcessor.h"
+#include "dsp/Params.h"
+#include <random>
+
+using namespace additive;
 
 TEST_CASE("Processor constructs, prepares and processes a block")
 {
     juce::ScopedJuceInitialiser_GUI init;
-    additive::AdditiveProcessor p;
+    AdditiveProcessor p;
     p.setPlayConfigDetails(0, 2, 48000.0, 512);
     p.prepareToPlay(48000.0, 512);
     juce::AudioBuffer<float> buf(2, 512);
@@ -13,20 +17,83 @@ TEST_CASE("Processor constructs, prepares and processes a block")
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
     p.processBlock(buf, midi);
+    bool nonZero = false;
     for (int ch = 0; ch < 2; ++ch)
-        for (int i = 0; i < 512; ++i) REQUIRE(std::isfinite(buf.getSample(ch, i)));
+        for (int i = 0; i < 512; ++i) { REQUIRE(std::isfinite(buf.getSample(ch, i))); nonZero |= buf.getSample(ch, i) != 0.0f; }
+    CHECK(nonZero);
     p.releaseResources();
 }
 
-TEST_CASE("State round-trips")
+TEST_CASE("M2: every parameter exists in the APVTS with the table's defaults")
 {
     juce::ScopedJuceInitialiser_GUI init;
-    additive::AdditiveProcessor p;
-    if (auto* g = p.apvts().getParameter("output_gain"))
-        g->setValueNotifyingHost(g->convertTo0to1(-6.0f));
+    AdditiveProcessor p;
+    for (size_t i = 0; i < dsp::kNumParams; ++i)
+    {
+        const auto& d = dsp::kParamDefs[i];
+        auto* raw = p.apvts().getRawParameterValue(d.id);
+        REQUIRE(raw != nullptr);
+        CHECK(raw->load() == Catch::Approx(d.def).margin(1e-5));
+    }
+}
+
+TEST_CASE("M2: state round-trips every parameter exactly")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor a;
+    std::mt19937 rng(42);
+    std::vector<float> expected(dsp::kNumParams);
+    for (size_t i = 0; i < dsp::kNumParams; ++i)
+    {
+        const auto& d = dsp::kParamDefs[i];
+        auto* param = a.apvts().getParameter(d.id);
+        REQUIRE(param != nullptr);
+        // Pick a random normalised value, snap it through the parameter so we compare like with like.
+        const float norm = std::uniform_real_distribution<float>(0.0f, 1.0f)(rng);
+        param->setValueNotifyingHost(norm);
+        expected[i] = a.apvts().getRawParameterValue(d.id)->load();
+    }
     juce::MemoryBlock mb;
-    p.getStateInformation(mb);
-    additive::AdditiveProcessor q;
-    q.setStateInformation(mb.getData(), int(mb.getSize()));
-    REQUIRE(q.apvts().getRawParameterValue("output_gain")->load() == Catch::Approx(-6.0f).margin(1e-4));
+    a.getStateInformation(mb);
+    AdditiveProcessor b;
+    b.setStateInformation(mb.getData(), int(mb.getSize()));
+    for (size_t i = 0; i < dsp::kNumParams; ++i)
+    {
+        INFO(dsp::kParamDefs[i].id);
+        CHECK(b.apvts().getRawParameterValue(dsp::kParamDefs[i].id)->load() == expected[i]);
+    }
+    CHECK(int(b.apvts().state.getProperty("stateVersion")) == AdditiveProcessor::stateVersion());
+}
+
+TEST_CASE("M2: loading a state with a missing parameter falls back to its default")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor a;
+    a.apvts().getParameter("osc1_shape")->setValueNotifyingHost(0.9f);
+    a.apvts().getParameter("f1_cutoff")->setValueNotifyingHost(0.1f);
+    juce::MemoryBlock mb;
+    a.getStateInformation(mb);
+    // Strip f1_cutoff from the saved XML, as an older version that lacked the parameter would have.
+    auto xml = AdditiveProcessor::getXmlFromBinary(mb.getData(), int(mb.getSize()));
+    REQUIRE(xml != nullptr);
+    for (auto* child : xml->getChildIterator())
+        if (child->getStringAttribute("id") == "f1_cutoff") { xml->removeChildElement(child, true); break; }
+    xml->setAttribute("stateVersion", 0);
+    juce::MemoryBlock stripped;
+    AdditiveProcessor::copyXmlToBinary(*xml, stripped);
+
+    AdditiveProcessor b;
+    b.apvts().getParameter("f1_cutoff")->setValueNotifyingHost(0.5f);    // non-default before load
+    b.setStateInformation(stripped.getData(), int(stripped.getSize()));
+    CHECK(b.apvts().getRawParameterValue("f1_cutoff")->load() == Catch::Approx(dsp::def(dsp::P::f1_cutoff).def));
+    CHECK(b.apvts().getRawParameterValue("osc1_shape")->load() == Catch::Approx(a.apvts().getRawParameterValue("osc1_shape")->load()));
+}
+
+TEST_CASE("M2: parameter IDs are unique and append-only sentinel count")
+{
+    std::set<std::string> ids;
+    for (size_t i = 0; i < dsp::kNumParams; ++i) ids.insert(dsp::kParamDefs[i].id);
+    CHECK(ids.size() == dsp::kNumParams);
+    // The count is frozen at v0.2; appending is allowed, removing or reordering is not.
+    CHECK(dsp::kNumParams >= 291);   // 291 at v0.2
 }
