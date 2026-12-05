@@ -15,8 +15,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M4 Signature/analog types 11–14 | done (v0.4) |
 | M5 Console module | done (v0.5) |
 | M6 Filters | done (v0.6) |
-| M7 Feedback + External In | in progress |
-| M8–M14 | not started |
+| M7 Feedback + External In | done (v0.7) |
+| M8 Modulation | in progress |
+| M9–M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -33,14 +34,17 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M6: Filter 1 "Scream" (ZDF SVF with diode-limited feedback solved by Newton per sample, LP/HP/BP, self-oscillates above res 1.0, tracks C2–C6 within ±15 cents), Filter 2 "Shape" (ZDF SVF HP/BP/LP/Notch, damping capped at 0.1), per-sample coefficient interpolation between control ticks, routing F1>F2 / F2>F1 / Parallel+balance, Married (offset ±48 st, F1 key track + ENV3 drive both), key track (ref C4), ENV3 ±10 octaves. 59 tests pass (incl. cutoff-sweep zipper check, fuzz extended to filters); pack renders/v0.6 (62 files). Tag v0.6.
 
+- M7: per-sample voice loop with a 1-sample feedback path (tap post-distortion / post-filter, DC blocker, tilt, tanh limiter, invert, 0–110 %) plus a mixer-sum soft limiter; sidechain bus → mono → upsampled into the engine; External In Per-Voice (gated by the note's envelopes) and Thru (dedicated always-on voice, ENV1/ENV2 bypassed); oversampling latency reported to the host. 67 tests pass (fuzz covers feedback + ext with a live sidechain); pack renders/v0.7 (72 files). Tag v0.7.
+
 ## Next
-- M7: per-voice feedback path (`fb_amount/tap/tone/invert`: tap points, tone, polarity, limiter), sidechain bus into the engine, External In Per-Voice and Thru modes (`ext_mode/level`); report oversampling latency to the host; acceptance per BUILD_PLAN M7.
+- M8: LFO1–3 (SPEC §14: shapes, rate / tempo sync, phase, poly + retrigger, fade), 16-slot mod matrix with Via, all sources (ENV3–6, LFOs, velocity, key, aftertouch incl. poly, mod wheel, macros), control-rate engine with smoothing; acceptance per BUILD_PLAN M8.
 
 ## Open questions
 - See BLOCKERS.md.
 
 ## Ideas (parking lot)
-- Report oversampling latency to the host (`setLatencySamples`) once the feedback path (M7) fixes the final signal topology; currently 0 is reported.
+- Stereo Thru (two thru voices, L/R) if the mono sum proves limiting on wide sources.
+- Feedback loop limiter asymptote (1.2) could be raised once the M9 safety limiter exists; the loop then has more bite above 100 %.
 - Chebyshev normalisation: peak-hold (50 ms) + slow release. An RMS-based variant may track dynamic material better; revisit after listening.
 - Voice-bus headroom: default levels sum hot (4-note saw chord peaks at -0.2 dBFS before any limiter). Decide a voice-sum trim at M9.
 - JUCE 9 is released (9.0.6, 2026-11). SPEC pins JUCE 8; revisit after v1.

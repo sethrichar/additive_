@@ -18,11 +18,17 @@ void Synth::prepare(double sampleRate, int maxBlockSize)
     osFactor_   = 1 << std::clamp(pi(params_, P::mx_oversample), 0, 3);
     procRate_   = sampleRate * osFactor_;
     mixBuf_.assign(size_t(maxBlockSize + 64), 0.0f);
+    extMono_.assign(size_t(maxBlockSize + 64), 0.0f);
+    extOs_.assign(size_t(maxBlockSize) * 8 + 64, 0.0f);
+    extUp_.prepare(maxBlockSize); extUp_.setFactor(osFactor_);
     for (size_t i = 0; i < voices_.size(); ++i)
     {
         voices_[i].setOversampling(osFactor_);
         voices_[i].prepare(sampleRate, maxBlockSize, 1000u + uint32_t(i) * 7919u);
     }
+    thruVoice_.setOversampling(osFactor_);
+    thruVoice_.prepare(sampleRate, maxBlockSize, 99991u);
+    thruStarted_ = false;
     outGain_.setTimeMs(10.0f, sampleRate);
     outGain_.snap(dbToGain(pf(params_, P::output_gain)));
     console_.prepare(sampleRate);
@@ -48,6 +54,7 @@ console::Params Synth::consoleParams() const noexcept
 void Synth::reset()
 {
     for (auto& v : voices_) v.reset();
+    thruVoice_.reset(); thruStarted_ = false; extUp_.reset();
     console_.reset();
     heldCount_ = 0;
     lastNoteSemis_ = -1.0;
@@ -185,18 +192,37 @@ void Synth::handleEvent(const MidiEvent& e)
 
 // ---- rendering ---------------------------------------------------------------
 
-void Synth::renderChunk(float* outL, float* outR, int n)
+void Synth::renderChunk(float* outL, float* outR, int n, const float* scL, const float* scR)
 {
     // Control-rate update, then per-voice render at proc rate, decimate (M3), sum.
     const bool tick = (sampleCounter_ % uint64_t(kControlInterval)) == 0;   // chunk starts on the control grid
     float* mix = mixBuf_.data();
     std::memset(mix, 0, sizeof(float) * size_t(n));
+    // External In: sidechain -> mono -> upsampled to the proc rate once per chunk, shared by all voices.
+    const float* ext = nullptr;
+    if (scL != nullptr)
+    {
+        const float* r = scR ? scR : scL;
+        for (int i = 0; i < n; ++i) extMono_[size_t(i)] = 0.5f * (scL[i] + r[i]);
+        extUp_.process(extMono_.data(), extOs_.data(), n);
+        ext = extOs_.data();
+    }
+    const bool thru = pi(params_, P::ext_mode) == 1 && ext != nullptr;
+    const float* extVoices = thru ? nullptr : ext;      // Per-Voice: every note gets the sidechain; Thru: only the thru voice
     for (auto& v : voices_)
     {
         if (!v.isActive()) continue;
         if (tick) v.updateControl(params_, shared_);
-        v.render(mix, n, params_);
+        v.render(mix, n, params_, extVoices);
     }
+    // Thru mode: a dedicated always-on voice runs the sidechain through the full chain, no notes needed.
+    if (thru)
+    {
+        if (!thruStarted_) { thruVoice_.startThru(params_, shared_); thruStarted_ = true; }
+        if (tick) thruVoice_.updateControl(params_, shared_);
+        thruVoice_.render(mix, n, params_, ext);
+    }
+    else if (thruStarted_) { thruVoice_.reset(); thruStarted_ = false; }
     outGain_.setTarget(dbToGain(pf(params_, P::output_gain)));
     if (tick) console_.setParams(consoleParams());
     for (int i = 0; i < n; ++i)
@@ -212,7 +238,7 @@ void Synth::renderChunk(float* outL, float* outR, int n)
 }
 
 void Synth::process(float* outL, float* outR, int numSamples,
-                    const float* /*scL*/, const float* /*scR*/,
+                    const float* scL, const float* scR,
                     const MidiEvent* events, int numEvents,
                     const Transport& /*transport*/)
 {
@@ -222,6 +248,8 @@ void Synth::process(float* outL, float* outR, int numSamples,
     {
         osFactor_ = wantOs; procRate_ = sampleRate_ * osFactor_;
         for (auto& v : voices_) v.setOversampling(osFactor_);
+        thruVoice_.setOversampling(osFactor_); thruStarted_ = false;
+        extUp_.setFactor(osFactor_);
     }
     int pos = 0, ev = 0;
     while (pos < numSamples)
@@ -234,7 +262,7 @@ void Synth::process(float* outL, float* outR, int numSamples,
         const int toTick = kControlInterval - int(sampleCounter_ % uint64_t(kControlInterval));
         end = std::min(end, pos + toTick);
         const int n = end - pos;
-        renderChunk(outL + pos, outR ? outR + pos : nullptr, n);
+        renderChunk(outL + pos, outR ? outR + pos : nullptr, n, scL ? scL + pos : nullptr, scR ? scR + pos : nullptr);
         pos += n;
         sampleCounter_ += uint64_t(n);
     }

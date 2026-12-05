@@ -23,7 +23,9 @@ void Voice::setOversampling(int factor)
     sub_.setRates(procRate_, baseRate_ * 0.5);
     amp_.setSampleRate(procRate_);
     for (auto& e : envs_) e.setSampleRate(procRate_);
-    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_ }) s->setTimeMs(5.0f, procRate_);
+    for (auto* s : { &lvl1_, &lvl2_, &lvlSub_, &lvlNoise_, &shape1_, &shape2_, &shapeSub_, &driveDepth_, &fbAmt_, &fbTone_, &extLvl_ }) s->setTimeMs(5.0f, procRate_);
+    fbDcR_ = 1.0f - float(2.0 * kPiD * 5.0 / procRate_);                     // 5 Hz DC blocker in the loop
+    fbLpCoeff_ = 1.0f - std::exp(-float(2.0 * kPiD * 1000.0 / procRate_));  // tilt pivot ~1 kHz
     matrix_.prepare(procRate_, baseRate_);
     f1_.prepare(procRate_); f2_.prepare(procRate_);
     // Cutoff smoothing runs at the control-tick rate (one step per kControlInterval base samples).
@@ -41,6 +43,8 @@ void Voice::reset()
     released_ = true;
     osc1_.reset(); osc2_.reset(); sub_.reset();
     f1_.reset(); f2_.reset();
+    fbZ_ = fbDcX1_ = fbDcY1_ = fbLp_ = 0.0f;
+    thru_ = false;
 }
 
 namespace {
@@ -98,6 +102,8 @@ void Voice::noteOn(int note, float velocity, int channel, const ParamValues& p, 
         matrix_.snapParams();
         f1_.reset(); f2_.reset();
         fltBal_.snap(pf(p, P::flt_balance));
+        fbZ_ = fbDcX1_ = fbDcY1_ = fbLp_ = 0.0f;
+        fbAmt_.snap(pf(p, P::fb_amount)); fbTone_.snap(pf(p, P::fb_tone)); extLvl_.snap(pf(p, P::ext_level));
     }
     updateControl(p, g);
     if (fresh) updateFilters(p, true);     // snap cutoffs/coefficients: no ramp from the previous note
@@ -161,7 +167,16 @@ void Voice::updateControl(const ParamValues& p, const VoiceShared& g)
     lvlSub_.setTarget(pf(p, P::sub_level));
     lvlNoise_.setTarget(pf(p, P::noise_level));
     shape1_.setTarget(pf(p, P::osc1_shape)); shape2_.setTarget(pf(p, P::osc2_shape)); shapeSub_.setTarget(pf(p, P::sub_shape));
+    fbAmt_.setTarget(pf(p, P::fb_amount)); fbTone_.setTarget(pf(p, P::fb_tone)); extLvl_.setTarget(pf(p, P::ext_level));
+    fbTap_ = pi(p, P::fb_tap); fbSign_ = pb(p, P::fb_invert) ? -1.0f : 1.0f;
     updateFilters(p, false);
+}
+
+void Voice::startThru(const ParamValues& p, const VoiceShared& g)
+{
+    noteOn(60, 1.0f, 1, p, g, true, -1.0, 0);   // fresh state: smoothers snapped, filters/matrix reset
+    amp_.kill(); for (auto& e : envs_) e.kill();
+    thru_ = true; released_ = false; tailOs_ = 0;
 }
 
 // ENV3 at +-100% sweeps up to this many octaves (the full 20 Hz .. 20 kHz range is ~10).
@@ -187,7 +202,21 @@ void Voice::updateFilters(const ParamValues& p, bool snap)
     fltBal_.setTarget(pf(p, P::flt_balance));
 }
 
-void Voice::render(float* out, int nBase, const ParamValues& p)
+// Loop limiter at the mixer sum (SPEC §6.3 "held in check by a soft limiter in the loop"). Exact unity below
+// the knee (1.0) so the oscillators pass untouched; above it a soft knee that asymptotes at 1.2. The
+// headroom matters: a runaway loop makes hard-edged waveforms, and the 20 Hz high-pass of Filter 2 plus
+// the decimator add ~55 % overshoot on those edges at C3, so 1.2 at the mixer is what keeps the voice
+// under +6 dBFS (DECISIONS #41).
+constexpr float kLoopKnee = 1.0f, kLoopRange = 0.2f;
+static inline float loopLimit(float x) noexcept
+{
+    const float a = std::fabs(x);
+    if (a <= kLoopKnee) return x;
+    const float y = kLoopKnee + kLoopRange * (1.0f - std::exp(-(a - kLoopKnee) * (1.0f / kLoopRange)));
+    return x < 0.0f ? -y : y;
+}
+
+void Voice::render(float* out, int nBase, const ParamValues& p, const float* extOs)
 {
     const bool pinkNoise = pi(p, P::noise_type) == 1;
     const bool osc2On = pb(p, P::osc2_on), osc1On = pb(p, P::osc1_on);
@@ -198,55 +227,75 @@ void Voice::render(float* out, int nBase, const ParamValues& p)
     // Noise is generated at the oversampled rate and decimated; scale so its in-band level is OS-independent.
     const float noiseScale = std::sqrt(float(osFactor_));
 
-    // 1. Sources -> mixer -> ENV1 drive VCA (proc rate). The amp envelope is advanced here too so
-    //    the exact sample at which the voice dies (envelope idle + tail flushed) is known before
-    //    any further state is advanced: nothing after `alive` runs, so the voice's state at death
-    //    is identical whatever the chunking.
-    float* amp = ampBuf_.data();
+    // One pass per proc-rate sample through the whole chain. The amp envelope decides, before anything
+    // else advances, the exact sample at which the voice dies (envelope idle + tail flushed): nothing
+    // after `alive` runs, so the voice's state at death is identical whatever the chunking.
     int alive = n;
     for (int i = 0; i < n; ++i)
     {
-        if (!amp_.isActive() && tailOs_ == 0) { alive = i; break; }
+        if (!thru_ && !amp_.isActive() && tailOs_ == 0) { alive = i; break; }
+        // 1. sources -> mixer
         float s = 0.0f;
         const float l1 = lvl1_.next(), l2 = lvl2_.next(), ls = lvlSub_.next(), ln = lvlNoise_.next();
         const float sh1 = shape1_.next(), sh2 = shape2_.next(), shs = shapeSub_.next();
-        if (osc1On || l1 > 0.0f) s += l1 * osc1_.next(sh1);
-        if (osc2On || l2 > 0.0f) s += l2 * osc2_.next(sh2);
-        if (subOn)   s += ls * sub_.next(shs);
-        if (noiseOn) s += ln * noiseScale * noise_.next(pinkNoise);
+        if (!thru_)
+        {
+            if (osc1On || l1 > 0.0f) s += l1 * osc1_.next(sh1);
+            if (osc2On || l2 > 0.0f) s += l2 * osc2_.next(sh2);
+            if (subOn)   s += ls * sub_.next(shs);
+            if (noiseOn) s += ln * noiseScale * noise_.next(pinkNoise);
+        }
+        const float el = extLvl_.next();
+        if (extOs) s += el * extOs[i];
+        const float fbA = fbAmt_.next();
+        const bool fbOn = fbA > 1.0e-7f || fbZ_ != 0.0f;
+        if (fbOn) s = loopLimit(s + fbA * fbZ_);            // feedback, delayed by exactly one proc-rate sample
+        // 2. ENV1 drive VCA (bypassed on the thru voice)
         const float e1 = envs_[0].next();
         const float depth = driveDepth_.next();
-        buf[i] = s * ((1.0f - depth) + depth * e1);
+        float x = thru_ ? s : s * ((1.0f - depth) + depth * e1);
         envOut_[0] = e1;
-        amp[i] = amp_.next();
+        // 3. distortion matrix
+        x = matrix_.processSample(x);
+        const float postDist = x;
+        // 4. filters: Series F1 -> F2 / Series F2 -> F1 / Parallel with balance
+        const float bal = fltBal_.next();
+        switch (fltRouting_)
+        {
+            default:
+            case 0: x = f2_.process(f1_.process(x)); break;
+            case 1: x = f1_.process(f2_.process(x)); break;
+            case 2:
+            {
+                const float a = f1_.process(x), b = f2_.process(x);
+                x = a * std::min(1.0f, 1.0f - bal) + b * std::min(1.0f, 1.0f + bal);
+                break;
+            }
+        }
+        // 5. feedback path: tap -> DC blocker -> tilt tone -> soft limiter -> polarity (read next sample)
+        const float tone = fbTone_.next();
+        if (fbOn)
+        {
+            const float tap = fbTap_ == 0 ? postDist : x;
+            const float dc = tap - fbDcX1_ + fbDcR_ * fbDcY1_; fbDcX1_ = tap; fbDcY1_ = dc;
+            fbLp_ += fbLpCoeff_ * (dc - fbLp_);
+            const float gHi = std::exp2(tone);
+            const float tilted = fbLp_ / gHi + (dc - fbLp_) * gHi;      // +-6 dB tilt around 1 kHz
+            fbZ_ = fbSign_ * fastTanh(tilted);
+        }
+        // 6. ENV2 amp VCA (bypassed on the thru voice) + the remaining envelopes
+        const float a = thru_ ? 1.0f : amp_.next();
+        buf[i] = x * a;
         envOut_[2] = envs_[2].next(); envOut_[3] = envs_[3].next(); envOut_[4] = envs_[4].next(); envOut_[5] = envs_[5].next();
         // Tail: while the amp envelope sounds keep the tail armed; once idle, count it down so the
         // decimator flushes to exact zeros before the voice is reported inactive.
-        if (amp_.isActive()) tailOs_ = kTailBase * osFactor_;
+        if (thru_) {}
+        else if (amp_.isActive()) tailOs_ = kTailBase * osFactor_;
         else if (tailOs_ > 0) --tailOs_;
     }
-    envOut_[1] = amp_.output();
-    // 2. Distortion matrix (proc rate, in place)
-    matrix_.process(buf, alive);
-    // 3. Filters: Series F1 -> F2 / Series F2 -> F1 / Parallel with balance
-    switch (fltRouting_)
-    {
-        default:
-        case 0: for (int i = 0; i < alive; ++i) { fltBal_.next(); buf[i] = f2_.process(f1_.process(buf[i])); } break;
-        case 1: for (int i = 0; i < alive; ++i) { fltBal_.next(); buf[i] = f1_.process(f2_.process(buf[i])); } break;
-        case 2:
-            for (int i = 0; i < alive; ++i)
-            {
-                const float bal = fltBal_.next();
-                const float a = f1_.process(buf[i]), b = f2_.process(buf[i]);
-                buf[i] = a * std::min(1.0f, 1.0f - bal) + b * std::min(1.0f, 1.0f + bal);
-            }
-            break;
-    }
-    // 4. ENV2 amp VCA; dead region is exact silence
-    for (int i = 0; i < alive; ++i) buf[i] *= amp[i];
-    for (int i = alive; i < n; ++i) buf[i] = 0.0f;
-    // 5. Decimate to base rate and accumulate
+    envOut_[1] = thru_ ? 1.0f : amp_.output();
+    for (int i = alive; i < n; ++i) buf[i] = 0.0f;       // dead region is exact silence
+    // 7. Decimate to base rate and accumulate
     float* base = baseBuf_.data();
     decim_.process(buf, base, nBase);
     for (int i = 0; i < nBase; ++i) out[i] += base[i];

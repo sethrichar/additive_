@@ -1,5 +1,6 @@
 #pragma once
-// One synth voice: oscillators -> mixer -> ENV1 drive VCA -> matrix -> filters -> amp env -> decimate.
+// One synth voice: (oscillators + ext in + feedback) -> mixer -> ENV1 drive VCA -> matrix -> filters
+// -> amp env -> decimate. The whole chain runs per sample so the feedback path is a true 1-sample loop.
 // Renders mono at the processing (oversampled) rate.
 #include "dsp/Common.h"
 #include "dsp/Params.h"
@@ -39,13 +40,17 @@ public:
     // Called on the control-rate grid (every kControlInterval base samples) and at note events.
     void updateControl(const ParamValues& p, const VoiceShared& g);
     // Render `nBase` base-rate samples (internally at the oversampled rate), ADDING into out.
-    void render(float* out, int nBase, const ParamValues& p);
+    // `extOs` = external (sidechain) input at the proc rate, nBase * oversampling samples, or nullptr.
+    void render(float* out, int nBase, const ParamValues& p, const float* extOs);
+    // Thru voice (SPEC §6.4): always on, no oscillators, ENV1/ENV2 bypassed; ext in drives the chain.
+    void startThru(const ParamValues& p, const VoiceShared& g);
+    bool isThru() const noexcept { return thru_; }
 
     // A voice stays active for kTailBase base samples after its amp envelope goes idle so the
     // oversampling decimator's filter tail is flushed (otherwise the tail would be cut at a
     // chunk boundary, making the output depend on block size). 128 > 112 (8x worst case: 16+32+64).
     static constexpr int kTailBase = 128;
-    bool isActive() const noexcept { return amp_.isActive() || tailOs_ > 0; }
+    bool isActive() const noexcept { return thru_ || amp_.isActive() || tailOs_ > 0; }
     bool isReleased() const noexcept { return released_; }
     int  note() const noexcept { return note_; }
     int  channel() const noexcept { return channel_; }
@@ -85,6 +90,11 @@ private:
     int fltRouting_ = 0;
     Decimator decim_;
     int tailOs_ = 0;      // remaining proc-rate samples of post-release tail to render
+    bool thru_ = false;
+    // Feedback loop (SPEC §6.3): tap -> DC blocker -> tilt -> soft limiter -> polarity -> 1-sample delay -> mixer
+    float fbZ_ = 0.0f, fbDcX1_ = 0.0f, fbDcY1_ = 0.0f, fbDcR_ = 0.999f, fbLp_ = 0.0f, fbLpCoeff_ = 0.03f, fbSign_ = 1.0f;
+    int fbTap_ = 0;
+    Smoother fbAmt_, fbTone_, extLvl_;
     std::vector<float> osBuf_, ampBuf_, baseBuf_;
     int osFactor_ = 1, maxBaseBlock_ = 0;
     uint32_t seed_ = 1;

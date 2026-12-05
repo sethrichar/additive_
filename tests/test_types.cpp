@@ -143,7 +143,7 @@ TEST_CASE("M4: Console type adds even harmonics and saturates low end first")
     CHECK(thdLo > thdHi + 3.0);
 }
 
-TEST_CASE("M4/M6: every type and filter setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
+TEST_CASE("M4/M6/M7: every type, filter, feedback and ext-in setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
 {
     Synth synth; ParamValues p = defaultParams();
     p[size_t(P::env2_attack)] = 0.005f; p[size_t(P::env2_release)] = 0.2f;
@@ -151,7 +151,7 @@ TEST_CASE("M4/M6: every type and filter setting survives a 60 s random-parameter
     synth.setParams(p); synth.prepare(sr, block);
     std::mt19937 rng(42);
     auto uni = [&](float lo, float hi) { return lo + (hi - lo) * float(rng() % 10000) / 9999.0f; };
-    std::vector<float> L(size_t(block), 0.0f), R(size_t(block), 0.0f);
+    std::vector<float> L(size_t(block), 0.0f), R(size_t(block), 0.0f), sc(size_t(block), 0.0f);
     std::vector<MidiEvent> evs; int held[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     const int total = int(sr * dur);
     double peak = 0.0; bool finite = true;
@@ -174,6 +174,9 @@ TEST_CASE("M4/M6: every type and filter setting survives a 60 s random-parameter
             p[size_t(P::flt_routing)] = float(rng() % 3); p[size_t(P::flt_balance)] = uni(-1.0f, 1.0f);
             p[size_t(P::flt_married)] = float(rng() % 2); p[size_t(P::flt_offset)] = uni(-48.0f, 48.0f);
             p[size_t(P::env3_amount)] = uni(-1.0f, 1.0f);
+            // Feedback + External In (M7): up to 110 %, both taps, both ext modes.
+            p[size_t(P::fb_amount)] = uni(0.0f, 1.1f); p[size_t(P::fb_tap)] = float(rng() % 2); p[size_t(P::fb_tone)] = uni(-1.0f, 1.0f); p[size_t(P::fb_invert)] = float(rng() % 2);
+            p[size_t(P::ext_mode)] = float(rng() % 2); p[size_t(P::ext_level)] = uni(0.0f, 1.0f);
             for (int s = 0; s < 4; ++s)
             {
                 const size_t b = size_t(offsetParam(P::mx1_type, s, kSlotStride));
@@ -190,7 +193,8 @@ TEST_CASE("M4/M6: every type and filter setting survives a 60 s random-parameter
             evs.push_back(e);
             synth.setParams(p);
         }
-        synth.process(L.data(), R.data(), block, nullptr, nullptr, evs.data(), int(evs.size()), Transport{});
+        for (int i = 0; i < block; ++i) sc[size_t(i)] = 0.5f * float(std::sin(2.0 * kPiD * 110.0 * double(pos + i) / sr));
+        synth.process(L.data(), R.data(), block, sc.data(), sc.data(), evs.data(), int(evs.size()), Transport{});
         evs.clear();
         for (int i = 0; i < block; ++i)
         {
