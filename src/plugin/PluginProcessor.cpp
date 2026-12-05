@@ -36,11 +36,14 @@ AdditiveProcessor::AdditiveProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      apvts_(*this, nullptr, "ADDITIVE_STATE", Parameters::createLayout())
+      apvts_(*this, nullptr, "ADDITIVE_STATE", Parameters::createLayout()),
+      presets_(*this)
 {
     installCrashBacktrace();
     apvts_.state.setProperty("stateVersion", kStateVersion, nullptr);
     params_.attach(apvts_);
+    // A fresh instance is the Init preset (levelled like the rest of the bank), not the bare parameter table.
+    if (const int init = presets_.indexOf(PresetLibrary::kInitName); init >= 0) presets_.load(init);
     params_.read(values_);
     synth_.setParams(values_);
 }

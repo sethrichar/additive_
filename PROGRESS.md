@@ -21,8 +21,8 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M10 FX | done (v0.10) |
 | M11 Performance | done (v0.11) |
 | M12 UI | done (v0.12) |
-| M13 Presets | in progress |
-| M14 | not started |
+| M13 Presets | done (v0.13) |
+| M14 Release candidate | in progress |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -51,8 +51,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M12: `src/ui/` — Theme/LookAndFeel, Knob (mod ring, assign menu), Panel builder, SubTabs, HarmonicDisplay (background thread), ModMatrixPanel, PresetBar, editor at 1400 × 860 scaled 75–200 %; `tools/uishot` screenshots in renders/v0.12/ui reviewed (nothing clipped after two layout passes); 94 tests pass; pluginval 10 with GUI tests. Tag v0.12.
 
+- M13: `src/plugin/Presets.*` (PresetLibrary: embedded factory JSON + user folder), `PresetMeter.h` + `tools/presetlevel` (loudness reference −20 dBFS momentary, ±3 dB, no clipping — all 31 pass), preset bar browser (prev/next, category menu, Save…, Init), render `--preset x.json`, pack renders/v0.13 covers every preset, fresh instance = Init. 98 tests pass; pluginval 10 + auval. Tag v0.13.
+
 ## Next
-- M13: presets per BUILD_PLAN M13 (factory bank, browser behind the preset bar's prev/next, init/save/compare as specified).
+- M14 per BUILD_PLAN: `MANUAL.md` (generic names), Release build ad-hoc signed, `RELEASE_NOTES.md`, BLOCKERS entries for Developer ID signing / notarization / installer; everything M0–M13 still passes; tag v1.
 
 ## Open questions
 - See BLOCKERS.md.

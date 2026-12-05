@@ -2,7 +2,7 @@
 //
 //   additive_render --out x.wav [--json x.json] [--sr 48000] [--block 512] [--dur 2.0]
 //                   [--note N:startSec:lenSec[:vel]]... [--midi file.mid]
-//                   [--param id=value]... [--preset path.xml]
+//                   [--param id=value]... [--preset path.xml|preset.json]
 //                   [--analyze-from sec] [--analyze-len sec] [--f0 hz] [--harmonics 32]
 //                   [--var-blocks seed]   (randomised block sizes, for block-size invariance tests)
 //                   [--sweep id:from:to:startSec:endSec]   (linear parameter automation, per block)
@@ -41,7 +41,7 @@ static juce::File resolve(const juce::String& path)
 static void usage()
 {
     std::cerr << "additive_render --out file.wav [--json out.json] [--sr Hz] [--block N] [--dur s]\n"
-                 "  [--note N:start:len[:vel]]... [--midi file.mid] [--param id=value]... [--preset file.xml]\n"
+                 "  [--note N:start:len[:vel]]... [--midi file.mid] [--param id=value]... [--preset file.xml|preset.json]\n"
                  "  [--analyze-from s] [--analyze-len s] [--f0 Hz] [--harmonics N] [--var-blocks seed] [--sweep id:from:to:t0:t1] [--ext-sine Hz:level] [--bpm X]\n";
 }
 
@@ -106,7 +106,11 @@ int main(int argc, char** argv)
     if (presetPath.isNotEmpty())
     {
         juce::File f = resolve(presetPath);
-        if (auto xml = juce::XmlDocument::parse(f))
+        if (f.hasFileExtension("json"))
+        {
+            if (!proc.presets().loadJsonFile(f)) { std::cerr << "Could not parse preset " << presetPath << "\n"; return 1; }
+        }
+        else if (auto xml = juce::XmlDocument::parse(f))
         {
             juce::MemoryBlock mb; proc.copyXmlToBinary(*xml, mb);
             proc.setStateInformation(mb.getData(), int(mb.getSize()));

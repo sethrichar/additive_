@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.13] — 2026-12-05 — M13 Presets
+- Factory bank: Init + 30 presets (Bass 5, Lead 5, Pad 5, Keys 4, Pluck 4, Drone 3, FX 4) as JSON in `presets/factory/`, embedded in the plugin; user presets in `~/Library/Audio/Presets/Richardson Media Solutions/additive_/`.
+- Preset bar: prev / next, click the name for a category menu (plus Save as user preset…, Show user presets folder, Rescan), Save…, Init. The old Save/Load-state-file buttons are gone.
+- Loudness: every preset's C2 / C3 / C4 / chord sits within ±3 dB of the −20 dBFS momentary reference with raw peaks below 1.0 (`tools/presetlevel` measures and levels; the plugin tests assert it). A fresh instance now equals the Init preset.
+- Render tool `--preset` accepts a preset JSON; `scripts/render_pack.sh` renders every factory preset (C3 + chord) into the pack.
+- Tests 98 (4 new: preset load order / categories / fresh-instance-is-Init, JSON round-trip with named destinations, user preset save/reload, loudness).
+
 ## [v0.12] — 2026-12-05 — M12 UI
 - Full vector-drawn dark editor: preset bar, Oscillators/Mixer → Distortion Matrix (with harmonic display) → Filters → Chord Drive/FX → Master, bottom tabs Envelopes / LFOs / Mod Matrix (+ Macros); resizable 75–200 % (scale remembered in the state).
 - Knobs: value on hover/drag, double-click reset, Cmd-drag fine, modulation ring, right-click Assign to… / Clear modulation.

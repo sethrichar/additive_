@@ -66,6 +66,7 @@ endif()
 if(ADDITIVE_BUILD_TOOLS)
   add_subdirectory(tools/render)
   add_subdirectory(tools/uishot)
+  add_subdirectory(tools/presetlevel)
 endif()
 add_subdirectory(tools/bench)
 

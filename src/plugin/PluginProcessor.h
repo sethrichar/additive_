@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/Synth.h"
 #include "plugin/Parameters.h"
+#include "plugin/Presets.h"
 #include <vector>
 
 namespace additive {
@@ -27,11 +28,14 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 10.0; }
 
+    // Presets live in the plugin's own browser (PresetLibrary), not in host programs: a program list makes the
+    // VST3 wrapper add a program-change parameter that fights state restoration (DECISIONS #66).
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Init"; }
+    const juce::String getProgramName(int) override { return apvts_.state.getProperty("presetName", "Init").toString(); }
     void changeProgramName(int, const juce::String&) override {}
+    PresetLibrary& presets() { return presets_; }
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
@@ -47,6 +51,7 @@ private:
     Parameters params_;
     dsp::ParamValues values_{};
     dsp::Synth synth_;
+    PresetLibrary presets_;   // after apvts_/params_: scans the embedded factory list
     std::vector<dsp::MidiEvent> midiScratch_;   // preallocated in prepareToPlay
     std::vector<float> scL_, scR_;             // sidechain copy: the host's buffer aliases it with the output
     int reportedOs_ = 0;                        // oversampling factor the host latency was computed for
