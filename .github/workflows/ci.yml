@@ -2,7 +2,6 @@ name: CI
 on:
   push:
     branches: [main, dev]
-    tags: ['v*']
   pull_request:
 jobs:
   macos:
@@ -28,4 +27,6 @@ jobs:
       - name: Render smoke
         run: ./build/bin/additive_render --out renders/ci/smoke.wav --json renders/ci/smoke.json --note 60:0:1 --dur 1.5
       - name: Validate (pluginval + auval)
-        run: scripts/validate.sh 5
+        # pluginval is occasionally SIGKILLed on slow shared runners (exit 9) with the same commit
+        # passing in a parallel run; one retry separates flakes from real validation failures.
+        run: scripts/validate.sh 5 || (echo '== validate retry'; scripts/validate.sh 5)

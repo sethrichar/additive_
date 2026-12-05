@@ -36,6 +36,7 @@ public:
     const Voice& voice(int i) const noexcept { return voices_[size_t(i)]; }
     int numActiveVoices() const noexcept;
     int numHeldNotes() const noexcept { return int(heldCount_); }
+    int oversampling() const noexcept { return osFactor_; }
 
 private:
     void handleEvent(const MidiEvent& e);
@@ -62,7 +63,6 @@ private:
     size_t heldCount_ = 0;
     double lastNoteSemis_ = -1.0;     // for glide "from"
 
-    std::vector<float> voiceBuf_;      // proc-rate mono scratch
     std::vector<float> mixBuf_;        // base-rate mono mix
     Smoother outGain_;
 };

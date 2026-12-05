@@ -5,7 +5,10 @@
 #include "dsp/Params.h"
 #include "dsp/Oscillator.h"
 #include "dsp/Envelope.h"
+#include "dsp/Matrix.h"
+#include "dsp/Oversampler.h"
 #include <array>
+#include <vector>
 
 namespace additive::dsp {
 
@@ -21,7 +24,9 @@ struct VoiceShared
 class Voice
 {
 public:
-    void prepare(double baseRate, double procRate, uint32_t seed);
+    void prepare(double baseRate, int maxBaseBlock, uint32_t seed);
+    void setOversampling(int factor);        // 1, 2, 4, 8; re-rates the voice chain
+    int  oversampling() const noexcept { return osFactor_; }
     void reset();
 
     // glideFromSemis < 0 means "no glide, start at target".
@@ -32,10 +37,14 @@ public:
 
     // Called on the control-rate grid (every kControlInterval base samples) and at note events.
     void updateControl(const ParamValues& p, const VoiceShared& g);
-    // Render `n` samples at proc rate, ADDING into out.
-    void render(float* out, int n, const ParamValues& p);
+    // Render `nBase` base-rate samples (internally at the oversampled rate), ADDING into out.
+    void render(float* out, int nBase, const ParamValues& p);
 
-    bool isActive() const noexcept { return amp_.isActive(); }
+    // A voice stays active for kTailBase base samples after its amp envelope goes idle so the
+    // oversampling decimator's filter tail is flushed (otherwise the tail would be cut at a
+    // chunk boundary, making the output depend on block size). 128 > 112 (8x worst case: 16+32+64).
+    static constexpr int kTailBase = 128;
+    bool isActive() const noexcept { return amp_.isActive() || tailOs_ > 0; }
     bool isReleased() const noexcept { return released_; }
     int  note() const noexcept { return note_; }
     int  channel() const noexcept { return channel_; }
@@ -63,6 +72,12 @@ private:
     std::array<ADSR, 6> envs_;           // [0]=ENV1 drive, [2]=ENV3 filter, [3..5]=ENV4-6 ([1] unused; amp_ is ENV2)
     std::array<float, 6> envOut_{};
     Smoother driveDepth_;
+    Matrix   matrix_;
+    Decimator decim_;
+    int tailOs_ = 0;      // remaining proc-rate samples of post-release tail to render
+    std::vector<float> osBuf_, ampBuf_, baseBuf_;
+    int osFactor_ = 1, maxBaseBlock_ = 0;
+    uint32_t seed_ = 1;
 
     Smoother lvl1_, lvl2_, lvlSub_, lvlNoise_, shape1_, shape2_, shapeSub_;
 

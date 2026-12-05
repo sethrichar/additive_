@@ -4,6 +4,14 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v0.3] — 2026-12-05 — M3 Oversampling + distortion matrix
+- Own halfband polyphase oversampler (2x/4x/8x), 127-tap Kaiser design: passband ripple < 0.05 dB, stopband < -95 dB; voices render at the oversampled rate and are decimated per voice.
+- 4-slot distortion matrix: Series / Parallel / 2+2 routing, per-slot Type / Drive / Bias / Tone / Mix / Output / Bypass and H2–H8 weights, 5 Hz DC blocker, ±6 dB tilt Tone, static auto-gain compensation, exact bypass null.
+- Types: Tape, Hard Clip, Tube, Wavefolder, Rectifier (half→full on Tone), Chebyshev (H2–H8 weights, peak-normalised), Sine Shaper, Crush (bits + sample hold). Op-Amp / Transformer / Crossover / Self-Warp / Sag / Console are placeholders until M4.
+- Voices flush the decimator tail before going idle, so output stays bit-identical across block sizes with oversampling on.
+- Tests: halfband response, interpolate→decimate round trip, aliasing at 4x, even-harmonic suppression, Tube H2, Chebyshev H3 purity, DC after bias, bypass null, routing differences, auto-gain ±3 dB, block-size invariance with matrix.
+- CI: validate step retries once (pluginval SIGKILL flake on shared runners); tag pushes no longer trigger a third run.
+
 ## [v0.2] — 2026-12-05 — M2 Parameters, envelopes, state
 - Parameter IDs frozen (291). Missing parameters in saved state fall back to defaults; `stateVersion` + `migrateState()`.
 - ENV1 drive VCA with Depth; ENV3 and ENV4–6 engines running per voice.
