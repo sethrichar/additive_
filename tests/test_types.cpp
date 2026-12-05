@@ -143,7 +143,7 @@ TEST_CASE("M4: Console type adds even harmonics and saturates low end first")
     CHECK(thdLo > thdHi + 3.0);
 }
 
-TEST_CASE("M4: every type survives a 60 s random-parameter fuzz render without NaN or blow-up")
+TEST_CASE("M4/M6: every type and filter setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
 {
     Synth synth; ParamValues p = defaultParams();
     p[size_t(P::env2_attack)] = 0.005f; p[size_t(P::env2_release)] = 0.2f;
@@ -166,6 +166,14 @@ TEST_CASE("M4: every type survives a 60 s random-parameter fuzz render without N
             p[size_t(P::mx_autogain)] = float(rng() % 2);
             p[size_t(P::osc1_shape)] = uni(0.0f, 1.0f); p[size_t(P::osc2_on)] = float(rng() % 2); p[size_t(P::osc2_shape)] = uni(0.0f, 1.0f);
             p[size_t(P::noise_level)] = uni(0.0f, 0.3f); p[size_t(P::sub_level)] = uni(0.0f, 0.5f);
+            // Filters (M6): extreme settings included — full resonance, max drive, any routing / Married / offset.
+            p[size_t(P::f1_cutoff)] = std::exp2(uni(std::log2(20.0f), std::log2(20000.0f))); p[size_t(P::f1_res)] = uni(0.0f, 1.2f);
+            p[size_t(P::f1_drive)] = uni(0.0f, 24.0f); p[size_t(P::f1_mode)] = float(rng() % 3); p[size_t(P::f1_keytrack)] = uni(0.0f, 1.0f);
+            p[size_t(P::f2_cutoff)] = std::exp2(uni(std::log2(20.0f), std::log2(20000.0f))); p[size_t(P::f2_res)] = uni(0.0f, 1.0f);
+            p[size_t(P::f2_drive)] = uni(0.0f, 24.0f); p[size_t(P::f2_mode)] = float(rng() % 4); p[size_t(P::f2_keytrack)] = uni(0.0f, 1.0f);
+            p[size_t(P::flt_routing)] = float(rng() % 3); p[size_t(P::flt_balance)] = uni(-1.0f, 1.0f);
+            p[size_t(P::flt_married)] = float(rng() % 2); p[size_t(P::flt_offset)] = uni(-48.0f, 48.0f);
+            p[size_t(P::env3_amount)] = uni(-1.0f, 1.0f);
             for (int s = 0; s < 4; ++s)
             {
                 const size_t b = size_t(offsetParam(P::mx1_type, s, kSlotStride));

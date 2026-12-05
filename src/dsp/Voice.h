@@ -1,11 +1,12 @@
 #pragma once
-// One synth voice: oscillators -> mixer -> (M3: ENV1 -> matrix) -> amp env -> (M6: filters).
+// One synth voice: oscillators -> mixer -> ENV1 drive VCA -> matrix -> filters -> amp env -> decimate.
 // Renders mono at the processing (oversampled) rate.
 #include "dsp/Common.h"
 #include "dsp/Params.h"
 #include "dsp/Oscillator.h"
 #include "dsp/Envelope.h"
 #include "dsp/Matrix.h"
+#include "dsp/Filters.h"
 #include "dsp/Oversampler.h"
 #include <array>
 #include <vector>
@@ -57,12 +58,16 @@ public:
     float envOut(int i) const noexcept { return envOut_[size_t(i)]; }   // 0..5 = ENV1..ENV6
     const ADSR& envelope(int i) const noexcept { return i == 1 ? amp_ : envs_[size_t(i)]; }
     double currentPitchSemis() const noexcept { return pitchCur_; }
+    // Effective filter cutoffs (Hz) as of the last control tick (after key track / ENV3 / Married).
+    double filter1Hz() const noexcept { return f1_.cutoffHz(); }
+    double filter2Hz() const noexcept { return f2_.cutoffHz(); }
     double targetPitchSemis() const noexcept { return pitchTarget_; }
     float polyPressure() const noexcept { return polyPressure_; }
     void  setPolyPressure(float v) noexcept { polyPressure_ = v; }
 
 private:
     void startGlide(double fromSemis, double toSemis, const ParamValues& p);
+    void updateFilters(const ParamValues& p, bool snap);
     ADSR::Settings envSettings(const ParamValues& p, P first) const noexcept;
 
     MorphOsc osc1_, osc2_;
@@ -73,6 +78,11 @@ private:
     std::array<float, 6> envOut_{};
     Smoother driveDepth_;
     Matrix   matrix_;
+    ScreamFilter f1_;
+    ShapeFilter  f2_;
+    Smoother f1Oct_, f2Oct_;           // smoothed cutoffs in octaves (log2 Hz), stepped per control tick
+    Smoother fltBal_;
+    int fltRouting_ = 0;
     Decimator decim_;
     int tailOs_ = 0;      // remaining proc-rate samples of post-release tail to render
     std::vector<float> osBuf_, ampBuf_, baseBuf_;
