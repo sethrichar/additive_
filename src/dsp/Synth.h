@@ -5,6 +5,7 @@
 #include "dsp/Params.h"
 #include "dsp/Voice.h"
 #include "dsp/Master.h"
+#include "dsp/Effects.h"
 #include "console/Console.h"
 #include <vector>
 #include <array>
@@ -51,6 +52,7 @@ public:
     void setFxHookForTests(FxHook fn, void* ctx) noexcept { fxHook_ = fn; fxCtx_ = ctx; }
     void setSafetyLimiter(bool on) noexcept { limiterOn_ = on; }
     float limiterGain() const noexcept { return limiter_.gain(); }
+    const Delay& delay() const noexcept { return delay_; }
 
 private:
     void modulationTick();
@@ -94,6 +96,7 @@ private:
     ChordDrive chord_;
     Squash squash_;
     Width width_;
+    Chorus chorus_; Delay delay_; Reverb reverb_;   // FX (SPEC §11), fixed order
     FxHook fxHook_ = nullptr; void* fxCtx_ = nullptr;
     console::Console console_;         // master Console: always the last tone stage (SPEC §12.4)
     SafetyLimiter limiter_;            // protection only (SPEC §13), after Console

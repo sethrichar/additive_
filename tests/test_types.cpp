@@ -6,6 +6,7 @@
 #include "dsp/Master.h"
 #include "dsp/Matrix.h"
 #include <cmath>
+#include <cstdlib>
 #include <random>
 
 using namespace additive::dsp;
@@ -144,11 +145,13 @@ TEST_CASE("M4: Console type adds even harmonics and saturates low end first")
     CHECK(thdLo > thdHi + 3.0);
 }
 
-TEST_CASE("M4/M6/M7/M8/M9: every type, filter, feedback, ext-in, modulation and master setting survives a 60 s random-parameter fuzz render without NaN or blow-up")
+TEST_CASE("M4-M10: every type, filter, feedback, ext-in, modulation, master and FX setting survives a random-MIDI + random-parameter fuzz render without NaN or blow-up (60 s; ADDITIVE_FUZZ_SECONDS overrides)")
 {
     Synth synth; ParamValues p = defaultParams();
     p[size_t(P::env2_attack)] = 0.005f; p[size_t(P::env2_release)] = 0.2f;
-    const double sr = 48000.0; const int block = 512; const double dur = 60.0;
+    const double sr = 48000.0; const int block = 512;
+    const char* envDur = std::getenv("ADDITIVE_FUZZ_SECONDS");   // M11: the 10-minute acceptance run sets 600
+    const double dur = envDur ? std::atof(envDur) : 60.0;
     synth.setParams(p); synth.prepare(sr, block);
     std::mt19937 rng(42);
     auto uni = [&](float lo, float hi) { return lo + (hi - lo) * float(rng() % 10000) / 9999.0f; };
@@ -198,6 +201,13 @@ TEST_CASE("M4/M6/M7/M8/M9: every type, filter, feedback, ext-in, modulation and 
             p[size_t(P::sq_gain_lo)] = uni(-12.0f, 12.0f); p[size_t(P::sq_gain_mid)] = uni(-12.0f, 12.0f); p[size_t(P::sq_gain_hi)] = uni(-12.0f, 12.0f); p[size_t(P::sq_in)] = uni(-12.0f, 12.0f); p[size_t(P::sq_out)] = uni(-12.0f, 12.0f);
             p[size_t(P::sq_low_x)] = uni(40.0f, 400.0f); p[size_t(P::sq_high_x)] = uni(1000.0f, 8000.0f); p[size_t(P::sq_position)] = float(rng() % 2);
             p[size_t(P::con_input)] = uni(0.0f, 1.0f); p[size_t(P::con_output)] = uni(-12.0f, 12.0f);
+            // FX (M10): bypass toggles, time jumps, sync, 110 % feedback, both delay/reverb modes, size/decay sweeps.
+            p[size_t(P::ch_bypass)] = float(rng() % 2); p[size_t(P::ch_mix)] = uni(0.0f, 1.0f); p[size_t(P::ch_mode)] = float(rng() % 3); p[size_t(P::ch_hiss)] = float(rng() % 2);
+            p[size_t(P::dl_bypass)] = float(rng() % 2); p[size_t(P::dl_mix)] = uni(0.0f, 1.0f); p[size_t(P::dl_mode)] = float(rng() % 2); p[size_t(P::dl_time)] = uni(1.0f, 2000.0f);
+            p[size_t(P::dl_sync)] = float(rng() % 2); p[size_t(P::dl_div)] = float(rng() % 24); p[size_t(P::dl_feedback)] = uni(0.0f, 1.1f); p[size_t(P::dl_tone)] = uni(-1.0f, 1.0f);
+            p[size_t(P::dl_wow)] = uni(0.0f, 1.0f); p[size_t(P::dl_pingpong)] = float(rng() % 2);
+            p[size_t(P::rv_bypass)] = float(rng() % 2); p[size_t(P::rv_mix)] = uni(0.0f, 1.0f); p[size_t(P::rv_mode)] = float(rng() % 2); p[size_t(P::rv_size)] = uni(0.0f, 1.0f);
+            p[size_t(P::rv_decay)] = uni(0.2f, 20.0f); p[size_t(P::rv_predelay)] = uni(0.0f, 250.0f); p[size_t(P::rv_damping)] = uni(0.0f, 1.0f); p[size_t(P::rv_tension)] = uni(0.0f, 1.0f); p[size_t(P::rv_drip)] = uni(0.0f, 1.0f);
             for (int s = 0; s < 4; ++s)
             {
                 const size_t b = size_t(offsetParam(P::mx1_type, s, kSlotStride));

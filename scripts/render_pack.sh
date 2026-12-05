@@ -109,3 +109,16 @@ r m9_squash_post_deep     $CH --param sq_depth=1 --param sq_up=1 --param sq_down
 r m9_squash_tilt_bands    $CH --param sq_depth=0.5 --param sq_gain_lo=6 --param sq_gain_hi=-6
 r m9_limiter_hot_plus24   $CH --param output_gain=24 --param cd_bypass=0 --param cd_type=4 --param cd_drive=36
 r m9_console_last_eq      --note 36:0:2 --dur 2.5 --param osc1_shape=0 --param env2_velocity=0 --param cd_bypass=0 --param cd_type=4 --param cd_drive=36 --param con_high_gain=16 --param output_gain=-12
+# --- M10: FX ---
+FX="--param osc1_shape=0.5 --param env2_velocity=0"
+r m10_chorus_I        --note 48:0:2 --note 55:0:2 --dur 3 $FX --param ch_bypass=0 --param ch_mix=1
+r m10_chorus_II       --note 48:0:2 --note 55:0:2 --dur 3 $FX --param ch_bypass=0 --param ch_mix=1 --param ch_mode=1
+r m10_chorus_I_II     --note 48:0:2 --note 55:0:2 --dur 3 $FX --param ch_bypass=0 --param ch_mix=1 --param ch_mode=2
+r m10_delay_bbd_375   --note 60:0:0.3 --dur 4 $FX --param dl_bypass=0 --param dl_mix=0.6 --param dl_feedback=0.6
+r m10_delay_tape_pp   --note 60:0:0.3 --dur 4 $FX --param dl_bypass=0 --param dl_mode=1 --param dl_wow=0.6 --param dl_pingpong=1 --param dl_mix=0.6 --param dl_feedback=0.7
+r m10_delay_sync_120  --note 60:0:0.2 --note 64:1:0.2 --dur 4 $FX --bpm 120 --param dl_bypass=0 --param dl_sync=1 --param dl_div=7 --param dl_mix=0.6 --param dl_feedback=0.5
+r m10_delay_fb_110    --note 60:0:0.2 --dur 6 $FX --param dl_bypass=0 --param dl_time=200 --param dl_feedback=1.1 --param dl_mix=0.5
+r m10_plate_2s        --note 60:0:0.3 --dur 4 $FX --param rv_bypass=0 --param rv_mix=0.5 --param rv_decay=2
+r m10_plate_8s_dark   --note 48:0:0.3 --dur 9 $FX --param rv_bypass=0 --param rv_mix=0.6 --param rv_decay=8 --param rv_damping=0.8 --param rv_size=0.8
+r m10_spring_boing    --note 60:0:0.1 --dur 3 $FX --param rv_bypass=0 --param rv_mode=1 --param rv_mix=0.7 --param rv_decay=1.5 --param rv_drip=1 --param rv_tension=0.3
+r m10_everything_on   --note 48:0:1 --note 55:0.5:1 --dur 5 $FX --param ch_bypass=0 --param dl_bypass=0 --param dl_mix=0.4 --param rv_bypass=0 --param rv_mix=0.3
