@@ -11,7 +11,7 @@ AU=$(find build -name "additive_.component" -type d | head -1)
 [ -n "$AU" ]   || { echo "AU not found in build/"; exit 1; }
 
 echo "== pluginval VST3 (strictness $STRICT)"
-"$PV" --strictness-level "$STRICT" --validate-in-process --skip-gui-tests --timeout-ms 600000 --validate "$VST3"
+"$PV" --strictness-level "$STRICT" --validate-in-process --timeout-ms 600000 --validate "$VST3"
 
 # AU must be visible to the system component registry; COPY_PLUGIN_AFTER_BUILD installs it to ~/Library.
 INSTALLED_AU="$HOME/Library/Audio/Plug-Ins/Components/additive_.component"
@@ -22,7 +22,7 @@ killall -9 AudioComponentRegistrar 2>/dev/null || true
 sleep 1
 
 echo "== pluginval AU (strictness $STRICT)"
-"$PV" --strictness-level "$STRICT" --validate-in-process --skip-gui-tests --timeout-ms 600000 --validate "$INSTALLED_AU"
+"$PV" --strictness-level "$STRICT" --validate-in-process --timeout-ms 600000 --validate "$INSTALLED_AU"
 
 echo "== auval"
 auval -v aumu Adt1 Rmsl

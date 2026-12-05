@@ -20,8 +20,9 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M9 Global chain | done (v0.9) |
 | M10 FX | done (v0.10) |
 | M11 Performance | done (v0.11) |
-| M12 UI | in progress |
-| M13–M14 | not started |
+| M12 UI | done (v0.12) |
+| M13 Presets | in progress |
+| M14 | not started |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -48,8 +49,10 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M11: `tools/bench` + `scripts/bench.sh` (SPEC §17 load: 17.7 % of one core, Release, Apple Silicon); robustness tests (zero audio-thread allocations via a global `operator new` hook, all SPEC §17 sample rates bit-identical across fixed / 1-sample / variable blocks, rate change mid-note, oversize blocks, reset-to-silence); fuzz covers the FX and the 10-minute acceptance run passed; `Voice::reset` tail fix; pluginval strictness 10 + auval pass (CI now runs 10). 92 tests pass. Tag v0.11.
 
+- M12: `src/ui/` — Theme/LookAndFeel, Knob (mod ring, assign menu), Panel builder, SubTabs, HarmonicDisplay (background thread), ModMatrixPanel, PresetBar, editor at 1400 × 860 scaled 75–200 %; `tools/uishot` screenshots in renders/v0.12/ui reviewed (nothing clipped after two layout passes); 94 tests pass; pluginval 10 with GUI tests. Tag v0.12.
+
 ## Next
-- M12: UI per BUILD_PLAN M12 / SPEC §15.
+- M13: presets per BUILD_PLAN M13 (factory bank, browser behind the preset bar's prev/next, init/save/compare as specified).
 
 ## Open questions
 - See BLOCKERS.md.

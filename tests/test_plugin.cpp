@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include "plugin/PluginProcessor.h"
+#include "ui/PluginEditor.h"
+#include "ui/HarmonicDisplay.h"
+#include <set>
 #include "dsp/Params.h"
 #include "dsp/Oversampler.h"
 #include <random>
@@ -157,4 +160,45 @@ TEST_CASE("M8: a tempo-synced LFO follows the host playhead through processBlock
     INFO("rate " << rate);
     CHECK(std::fabs(rate - 3.0) / 3.0 < 0.005);
     p.setPlayHead(nullptr); p.releaseResources();
+}
+
+TEST_CASE("M12: every parameter is reachable from the editor, and the editor opens and closes repeatedly")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    for (int i = 0; i < 5; ++i)
+    {
+        auto* ed = dynamic_cast<AdditiveEditor*>(proc.createEditorIfNeeded());
+        REQUIRE(ed != nullptr);
+        ed->setSize(1400 * (i % 2 == 0 ? 1 : 2), 860 * (i % 2 == 0 ? 1 : 2));
+        ed->showVariant(i);
+        if (i == 0)
+        {
+            std::set<juce::String> ids;
+            for (auto& id : ed->attachedParameterIds()) ids.insert(id);
+            std::vector<juce::String> missing;
+            for (size_t p = 0; p < dsp::kNumParams; ++p) if (ids.count(dsp::kParamDefs[p].id) == 0) missing.push_back(dsp::kParamDefs[p].id);
+            INFO("missing from UI: " << (missing.empty() ? juce::String("none") : juce::StringArray(missing.data(), int(missing.size())).joinIntoString(", ")).toStdString());
+            CHECK(missing.empty());
+            CHECK(ids.size() == dsp::kNumParams);
+        }
+        auto img = ed->createComponentSnapshot(ed->getLocalBounds(), false, 1.0f);
+        CHECK(img.getWidth() == ed->getWidth());
+        proc.editorBeingDeleted(ed);
+        delete ed;
+    }
+    CHECK(proc.getActiveEditor() == nullptr);
+}
+
+TEST_CASE("M12: the harmonic display reads the matrix — a bypassed matrix shows only partial 1, a hard clip adds odd partials")
+{
+    dsp::ParamValues p = dsp::defaultParams();
+    auto clean = ui::HarmonicDisplay::analyse(p);
+    CHECK(clean[0] > -1.0f); CHECK(clean[0] < 1.0f);
+    CHECK(clean[2] < -50.0f);
+    p[size_t(dsp::P::mx1_bypass)] = 0.0f; p[size_t(dsp::P::mx1_type)] = 1.0f; p[size_t(dsp::P::mx1_drive)] = 24.0f;   // Hard Clip, +24 dB
+    auto clipped = ui::HarmonicDisplay::analyse(p);
+    CHECK(clipped[2] > -20.0f);           // H3 strong
+    CHECK(clipped[1] < clipped[2] - 20.0f); // H2 much weaker than H3 (symmetric clip)
 }
