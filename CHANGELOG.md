@@ -4,6 +4,13 @@ All notable changes. Format: Keep a Changelog. Versions are milestone tags.
 
 ## [Unreleased]
 
+## [v1.1.0] — 2026-12-06 — UI iteration from the first listening round
+- Envelopes are vertical faders (Attack / Decay / Sustain / Release / Curve / Vel + Depth / Amount); same value-on-drag, double-click reset, ⌘ fine drag, mod span and right-click menu as the knobs. LFOs keep knobs.
+- Output oscilloscope under the Master tabs (real post-limiter output, lock-free tap from the audio thread, zero-crossing trigger).
+- Osc 1, Osc 2 and Sub pages show a one-cycle preview of the Shape being swept.
+- Squash page simplified: Position, Depth, Time, Upward, Downward in view; **More** reveals crossovers, Input/Output and band gains.
+- Plugin version 1.1.0. Tests 99 (new: scope tap carries the output and clears on release). Screenshots in `renders/v1.1/ui/`.
+
 ## [v1.0.0] — 2026-12-05 — M14 release candidate (tags v0.14 and v1)
 - `MANUAL.md` (user manual, generic names only), `RELEASE_NOTES.md`.
 - `scripts/release.sh`: Release universal build, ad-hoc signed and verified, zipped into `dist/` with the docs. Plugin version 1.0.0.

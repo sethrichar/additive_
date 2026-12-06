@@ -23,6 +23,7 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 | M12 UI | done (v0.12) |
 | M13 Presets | done (v0.13) |
 | M14 Release candidate | done (v0.14 = v1) |
+| v1.1 UI iteration (Seth's first feedback) | done (v1.1) |
 
 ## Done
 - M0: scaffold, CMake/JUCE 8/Catch2, render CLI, analysis lib, scripts, CI, docs. pluginval 5 + auval pass. Tag v0.0.
@@ -55,8 +56,11 @@ Branches: work on `dev`, merge to `main` + tag `v0.N` at each milestone. Build: 
 
 - M14: `MANUAL.md`, `RELEASE_NOTES.md`, `scripts/release.sh` (Release universal, ad-hoc signed, zip in `dist/`), version 1.0.0, silent bypass; 98 tests, pluginval 10 + auval, CI green. Tags v0.14 and v1.
 
+- v1.1 (2026-12-06): envelope faders (`VSlider`), output scope (`ScopeTap` + `Scope`), oscillator Shape previews (`WavePreview`), Squash page with a **More** toggle for the advanced knobs, shared right-click/mod helpers (`ModAssign`). 99 tests pass; pluginval 10 + auval; screenshots `renders/v1.1/ui/`. Tag v1.1, version 1.1.0.
+
 ## Next
-- Nothing scheduled by BUILD_PLAN. Waiting on BLOCKERS.md items 1–6 (CLAUDE.md replacement, DAW choice, Developer ID signing, notarization, installer, a human listening pass). After the listening pass: re-voice any preset that needs it and re-run `tools/presetlevel presets/factory --write` (then `cmake -B build` to re-embed) so the bank stays within ±3 dB.
+- Seth is listening for a possible "cycle looping" artefact in the oscillators (may be the patches). If it is real: check the morph-table frame interpolation and mip crossfade in `MorphOsc::next`, render a long single note per Shape value with `tools/render` and look for periodicity above the fundamental.
+- Nothing else scheduled by BUILD_PLAN. Waiting on BLOCKERS.md items 1–6 (CLAUDE.md replacement, DAW choice, Developer ID signing, notarization, installer, a human listening pass). After the listening pass: re-voice any preset that needs it and re-run `tools/presetlevel presets/factory --write` (then `cmake -B build` to re-embed) so the bank stays within ±3 dB.
 
 ## Open questions
 - See BLOCKERS.md.

@@ -54,10 +54,12 @@ void AdditiveEditor::buildOsc()
         const P on = o == 0 ? P::osc1_on : P::osc2_on, shape = o == 0 ? P::osc1_shape : P::osc2_shape, coarse = o == 0 ? P::osc1_coarse : P::osc2_coarse;
         const P fine = o == 0 ? P::osc1_fine : P::osc2_fine, reset = o == 0 ? P::osc1_reset : P::osc2_reset, level = o == 0 ? P::osc1_level : P::osc2_level;
         pg.toggle(on, "On", 56); pg.toggle(reset, "Phase Reset", 100); pg.newRow();
+        pg.custom(std::make_unique<WavePreview>(a, shape), 0, 64, true);     // the cycle Shape currently selects
         pg.knob(shape, "Shape"); pg.knob(coarse, "Coarse"); pg.knob(fine, "Fine"); pg.knob(level, "Level");
     }
     { auto& pg = tabs->page("Sub/Noise");
-      pg.heading("Sub"); pg.choice(P::sub_octave, "Octave", 70); pg.knob(P::sub_shape, "Shape"); pg.knob(P::sub_level, "Level"); pg.newRow();
+      pg.heading("Sub"); pg.custom(std::make_unique<WavePreview>(a, P::sub_shape, true), 0, 48, true);
+      pg.choice(P::sub_octave, "Octave", 70); pg.knob(P::sub_shape, "Shape"); pg.knob(P::sub_level, "Level"); pg.newRow();
       pg.heading("Noise"); pg.choice(P::noise_type, "Type", 70); pg.knob(P::noise_level, "Level"); }
     { auto& pg = tabs->page("Ext/FB");
       pg.heading("External In"); pg.choice(P::ext_mode, "Mode", 90); pg.knob(P::ext_level, "Level"); pg.newRow();
@@ -133,17 +135,27 @@ void AdditiveEditor::buildMaster()
     master_.knob(P::width, "Width"); master_.knob(P::output_gain, "Output"); master_.newRow();
     auto tabs = std::make_unique<SubTabs>(a); masterTabs_ = tabs.get();
     { auto& pg = tabs->page("Squash");
-      pg.choice(P::sq_position, "Position", 96); pg.newRow();
-      pg.knob(P::sq_depth, "Depth", true); pg.knob(P::sq_time, "Time", true); pg.knob(P::sq_up, "Upward", true); pg.newRow();
-      pg.knob(P::sq_down, "Downward", true); pg.knob(P::sq_low_x, "Low X", true); pg.knob(P::sq_high_x, "High X", true); pg.newRow();
-      pg.knob(P::sq_gain_lo, "Low", true); pg.knob(P::sq_gain_mid, "Mid", true); pg.knob(P::sq_gain_hi, "High", true); pg.newRow();
-      pg.knob(P::sq_in, "Input", true); pg.knob(P::sq_out, "Output", true); }
+      // Everyday controls first; crossovers, band gains and trims sit behind "More" (every parameter stays reachable).
+      pg.choice(P::sq_position, "Position", 96);
+      auto more = std::make_unique<juce::TextButton>("More");
+      more->setClickingTogglesState(true); more->setTooltip("Show crossovers, band gains and input/output trims");
+      auto* moreBtn = more.get(); auto* page = &pg;
+      pg.custom(std::move(more), 52, 22); pg.newRow();
+      pg.knob(P::sq_depth, "Depth", true); pg.knob(P::sq_time, "Time", true); pg.knob(P::sq_up, "Upward", true); pg.knob(P::sq_down, "Downward", true);
+      const int advanced = pg.mark();
+      pg.knob(P::sq_low_x, "Low X", true); pg.knob(P::sq_high_x, "High X", true); pg.knob(P::sq_in, "Input", true); pg.knob(P::sq_out, "Output", true);
+      pg.knob(P::sq_gain_lo, "Low", true); pg.knob(P::sq_gain_mid, "Mid", true); pg.knob(P::sq_gain_hi, "High", true);
+      pg.setHiddenFrom(advanced, true);
+      moreBtn->onClick = [page, moreBtn, advanced] { page->setHiddenFrom(advanced, !moreBtn->getToggleState()); };
+      squashMore_ = moreBtn; }
     { auto& pg = tabs->page("Console");
       pg.toggle(P::con_bypass, "Bypass", 70); pg.newRow();
       pg.knob(P::con_input, "Input", true); pg.knob(P::con_low_gain, "Low", true); pg.knob(P::con_mid_gain, "Mid", true); pg.newRow();
       pg.knob(P::con_high_gain, "High", true); pg.knob(P::con_output, "Output", true); pg.newRow();
       pg.choice(P::con_hpf, "HPF", 56); pg.choice(P::con_low_freq, "Low Hz", 56); pg.choice(P::con_mid_freq, "Mid Hz", 56); }
-    master_.custom(std::move(tabs), 0, 380, true);
+    master_.custom(std::move(tabs), 0, 322, true);
+    master_.newRow();
+    master_.custom(std::make_unique<Scope>(processor_.scope()), 0, 78, true);   // output waveform
 }
 
 void AdditiveEditor::buildBottom()
@@ -157,10 +169,12 @@ void AdditiveEditor::buildBottom()
     {
         auto pn = std::make_unique<Panel>(a, envNames[e]);
         const auto b = uint16_t(envBase[e]);
-        const char* lbl[6] = { "Attack", "Decay", "Sustain", "Release", "Curve", "Velocity" };
-        for (int k = 0; k < 6; ++k) pn->knob(P(b + uint16_t(k)), lbl[k], true);
-        if (e == 0) pn->knob(P::env1_depth, "Depth", true);
-        if (e == 2) pn->knob(P::env3_amount, "Amount", true);
+        // Faders (not knobs): ADSR reads better as a row of levels. Height = the grid cell minus title and padding.
+        const int faderH = (kBottomH - 26 - 8 - kGap) / 2 - Panel::kTitleH - 2 * Panel::kPad;
+        const char* lbl[6] = { "Attack", "Decay", "Sustain", "Release", "Curve", "Vel" };
+        for (int k = 0; k < 6; ++k) pn->slider(P(b + uint16_t(k)), lbl[k], faderH);
+        if (e == 0) pn->slider(P::env1_depth, "Depth", faderH);
+        if (e == 2) pn->slider(P::env3_amount, "Amount", faderH);
         envPage_.addAndMakeVisible(*pn);
         envPanels_.push_back(std::move(pn));
     }
@@ -214,8 +228,13 @@ void AdditiveEditor::paint(juce::Graphics& g) { g.fillAll(theme::bg); }
 void AdditiveEditor::showVariant(int v)
 {
     bottom_.setCurrentTabIndex(v % 3);
-    for (auto* t : { oscTabs_, slotTabs_, filterTabs_, fxTabs_, masterTabs_ })
+    for (auto* t : { oscTabs_, slotTabs_, filterTabs_, fxTabs_ })
         if (t != nullptr) t->setCurrentTabIndex(juce::jmin(v, t->getNumTabs() - 1));
+    // Master: variant 3 shows the Squash page with "More" expanded, variant 1 the Console.
+    if (masterTabs_ != nullptr) masterTabs_->setCurrentTabIndex(v == 1 ? 1 : 0);
+    // setToggleState + onClick instead of triggerClick(): the latter is delivered asynchronously,
+    // so a snapshot taken right after showVariant would miss it.
+    if (squashMore_ != nullptr) { squashMore_->setToggleState(v == 3, juce::dontSendNotification); if (squashMore_->onClick) squashMore_->onClick(); }
 }
 
 void AdditiveEditor::prepareForSnapshot() { if (harmonics_ != nullptr) harmonics_->renderNow(); }

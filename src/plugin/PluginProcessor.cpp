@@ -72,6 +72,7 @@ void AdditiveProcessor::handleAsyncUpdate()
 void AdditiveProcessor::releaseResources()
 {
     synth_.reset();
+    scope_.clear();
 }
 
 bool AdditiveProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -143,6 +144,7 @@ void AdditiveProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
     synth_.process(outL, outR, n, scL, scR, midiScratch_.data(), int(midiScratch_.size()), tr);
     if (synth_.oversampling() != reportedOs_) triggerAsyncUpdate();   // latency changed: tell the host off-thread
+    scope_.push(outL, outR, n);
     if (outR == nullptr && out.getNumChannels() == 1) { /* mono out: L already written */ }
 
     // Clear any extra output channels the host may have given us.

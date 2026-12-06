@@ -25,6 +25,27 @@ Knob& Panel::knob(dsp::P p, const juce::String& label, bool small)
     return *raw;
 }
 
+VSlider& Panel::slider(dsp::P p, const juce::String& label, int height)
+{
+    ids_.push_back(dsp::def(p).id);
+    auto s = std::make_unique<VSlider>(apvts_, p, label);
+    auto* raw = s.get();
+    addAndMakeVisible(*raw);
+    items_.push_back({ raw, VSlider::kWidth, height, false, false });
+    owned_.push_back(std::move(s));
+    return *raw;
+}
+
+void Panel::setHiddenFrom(int mark, bool hidden)
+{
+    for (size_t i = size_t(juce::jmax(0, mark)); i < items_.size(); ++i)
+    {
+        items_[i].hidden = hidden;
+        items_[i].comp->setVisible(!hidden && items_[i].h > 1);   // keep gap spacers invisible
+    }
+    resized(); repaint();
+}
+
 juce::ComboBox& Panel::choice(dsp::P p, const juce::String& label, int width)
 {
     const auto& d = dsp::def(p); ids_.push_back(d.id);
@@ -89,6 +110,7 @@ int Panel::preferredHeight() const
     int y = titleHeight() + kPad, x = 0, rowH = 0;
     for (const auto& it : items_)
     {
+        if (it.hidden) continue;
         const int iw = it.fillRow ? w : it.w;
         if (x > 0 && x + iw > w) { y += rowH + kRowGap; x = 0; rowH = 0; }
         x += iw + 6; rowH = juce::jmax(rowH, it.h);
@@ -109,6 +131,7 @@ void Panel::resized()
     };
     for (auto& it : items_)
     {
+        if (it.hidden) continue;
         const int iw = it.fillRow ? w : it.w;
         if (x > 0 && x + iw > w) flush();
         it.comp->setBounds(x, 0, iw, it.h);   // x stored temporarily, fixed up in flush()

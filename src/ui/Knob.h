@@ -5,11 +5,9 @@
 #include "dsp/Params.h"
 #include "dsp/Modulation.h"
 #include "ui/Theme.h"
+#include "ui/ModAssign.h"
 
 namespace additive::ui {
-
-juce::String formatValue(const dsp::ParamDef& d, float value);
-juce::String shortLabel(const dsp::ParamDef& d, const char* groupPrefix);
 
 class Knob : public juce::Slider, private juce::Timer
 {
@@ -27,10 +25,6 @@ public:
     bool isSmall() const noexcept { return small_; }
 private:
     void timerCallback() override;
-    void showAssignMenu();
-    void assign(int source);
-    void clearAssignments();
-    float readModDepth() const;
     juce::AudioProcessorValueTreeState& apvts_;
     dsp::P param_;
     const dsp::ParamDef& def_;
