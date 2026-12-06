@@ -3,6 +3,7 @@
 #include "dsp/Synth.h"
 #include "plugin/Parameters.h"
 #include "plugin/Presets.h"
+#include "plugin/ScopeTap.h"
 #include <vector>
 
 namespace additive {
@@ -48,6 +49,7 @@ public:
     juce::AudioProcessorValueTreeState& apvts() { return apvts_; }
     dsp::Synth& synth() { return synth_; }
     void readParams(dsp::ParamValues& out) const noexcept { params_.read(out); }   // UI: current values, any thread
+    const ScopeTap& scope() const noexcept { return scope_; }                       // UI: output waveform
 
 private:
     juce::AudioProcessorValueTreeState apvts_;
@@ -55,6 +57,7 @@ private:
     dsp::ParamValues values_{};
     dsp::Synth synth_;
     PresetLibrary presets_;   // after apvts_/params_: scans the embedded factory list
+    ScopeTap scope_;
     std::vector<dsp::MidiEvent> midiScratch_;   // preallocated in prepareToPlay
     std::vector<float> scL_, scR_;             // sidechain copy: the host's buffer aliases it with the output
     int reportedOs_ = 0;                        // oversampling factor the host latency was computed for

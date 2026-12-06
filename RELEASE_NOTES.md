@@ -1,3 +1,8 @@
+# additive_ — Release notes
+
+## 1.1 · 2026-12-06
+UI iteration after the first listening round: envelopes as faders, an output scope under Master, a Shape preview on each oscillator page, and a simplified Squash page (advanced knobs behind **More**). No DSP changes; presets and saved states load unchanged.
+
 # additive_ 1.0 — Release notes
 
 2026-12-05 · Richardson Media Solutions

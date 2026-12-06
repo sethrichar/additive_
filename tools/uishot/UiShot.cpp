@@ -11,6 +11,11 @@ int main(int argc, char** argv)
     out.createDirectory();
     additive::AdditiveProcessor proc;
     proc.prepareToPlay(48000.0, 512);
+    {   // a held C3 so the output scope has something to show
+        juce::AudioBuffer<float> buf(2, 512); juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+        for (int i = 0; i < 40; ++i) { buf.clear(); proc.processBlock(buf, midi); midi.clear(); }
+    }
     auto* ed = dynamic_cast<additive::AdditiveEditor*>(proc.createEditorIfNeeded());
     if (ed == nullptr) { std::fprintf(stderr, "no editor\n"); return 1; }
     std::printf("controls reachable: %d\n", ed->numControls());

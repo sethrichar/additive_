@@ -312,3 +312,24 @@ TEST_CASE("M13: every factory preset sits within +-3 dB of the common loudness r
         CHECK(m.peak < 1.0f);
     }
 }
+
+TEST_CASE("v1.1: the scope tap carries the rendered output and clears on releaseResources")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    AdditiveProcessor p;
+    p.setPlayConfigDetails(0, 2, 48000.0, 512);
+    p.prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> buf(2, 512); juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+    for (int i = 0; i < 8; ++i) { buf.clear(); p.processBlock(buf, midi); midi.clear(); }
+    std::vector<float> s(2048, 0.0f);
+    p.scope().snapshot(s.data(), int(s.size()));
+    float peak = 0.0f; for (float v : s) peak = std::max(peak, std::fabs(v));
+    CHECK(peak > 0.01f);
+    // the newest samples equal the last block's mono sum
+    CHECK(s.back() == Catch::Approx(0.5f * (buf.getSample(0, 511) + buf.getSample(1, 511))));
+    p.releaseResources();
+    p.scope().snapshot(s.data(), int(s.size()));
+    peak = 0.0f; for (float v : s) peak = std::max(peak, std::fabs(v));
+    CHECK(peak == 0.0f);
+}

@@ -48,6 +48,8 @@ The editor is a single 1400 × 860 layout that scales from 75 % to 200 %: drag t
 
 - **Preset bar** (top): `<` / `>` step through presets. Click the name for a menu by category (Init, Bass, Lead, Pad, Keys, Pluck, Drone, FX, User), *Save as user preset…*, *Show user presets folder*, *Rescan*. **Save…** stores the current sound as a user preset; **Init** returns to the starting patch.
 - **Knobs**: hover or drag to see the value; double-click resets; hold ⌘ while dragging for fine control; right-click for *Assign to…* (creates a mod-matrix slot aimed at this knob), *Clear modulation* and *Reset to default*. The outer ring shows how far modulation can move the knob.
+- **Faders** (Envelopes tab) behave like the knobs: value while dragging, double-click reset, ⌘ fine drag, right-click menu; the thin bar beside the track shows the modulation span.
+- **Scope** (bottom of the Master panel): the actual output after Console and the limiter, triggered on a rising zero crossing.
 - **Bottom tabs**: Envelopes, LFOs, Mod Matrix (with Macros).
 
 ## 4. Voices and pitch
@@ -60,7 +62,7 @@ The editor is a single 1400 × 860 layout that scales from 75 % to 200 %: drag t
 
 Two identical morph oscillators. **Shape** sweeps continuously through sine (0) → triangle (0.25) → saw (0.5) → square (0.75) → narrow pulse (1). The tables are band-limited, so the sine really is a sine and the sweep has no steps.
 
-Per oscillator: **On**, **Shape**, **Coarse** ±48 st, **Fine** ±100 ct, **Phase Reset** (restart the wave on every note), **Level**. Osc 1 is on by default, Osc 2 off.
+Per oscillator: **On**, **Shape**, **Coarse** ±48 st, **Fine** ±100 ct, **Phase Reset** (restart the wave on every note), **Level**. Osc 1 is on by default, Osc 2 off. The strip above the knobs draws one cycle of the current Shape (the raw table, before the matrix and filters) and names the segment you are in.
 
 - **Sub** follows Osc 1 one or two octaves down; its Shape morphs sine ↔ square.
 - **Noise**: White or Pink, with a level.
@@ -69,7 +71,7 @@ Per oscillator: **On**, **Shape**, **Coarse** ±48 st, **Fine** ±100 ct, **Phas
 
 ## 6. Envelopes
 
-Every envelope has Attack, Decay and Release (0.5 ms – 20 s), Sustain, **Curve** (linear ↔ exponential) and **Velocity** sensitivity.
+Every envelope is a row of faders: Attack, Decay and Release (0.5 ms – 20 s), Sustain, **Curve** (linear ↔ exponential) and **Vel** (velocity sensitivity).
 
 | Envelope | Job |
 |---|---|
@@ -125,7 +127,7 @@ Each unit has **Bypass** and **Mix**.
 
 ## 11. Master
 
-- **Squash**: a three-band upward + downward compressor. **Depth** 0–100 % (0 = off), **Time** scales attack and release, **Upward** / **Downward** amounts, **Low X** / **High X** crossovers (default about 90 Hz and 2.5 kHz), per-band **Low / Mid / High** gains, **Input** / **Output**, **Position** Pre-FX or Post-FX.
+- **Squash**: a three-band upward + downward compressor. In view: **Position** Pre-FX or Post-FX, **Depth** 0–100 % (0 = off), **Time** scales attack and release, **Upward** / **Downward** amounts. **More** reveals the **Low X** / **High X** crossovers (default about 90 Hz and 2.5 kHz), **Input** / **Output** and the per-band **Low / Mid / High** gains.
 - **Width**: mid/side width 0–200 %.
 - **Output**: ±24 dB.
 - **Console**: always the last tone stage. A class-A, transformer-coupled preamp and EQ channel: **Input** drive, **High-Pass** Off / 50 / 80 / 160 / 300 Hz (18 dB/oct), **Low** shelf Off / 35 / 60 / 110 / 220 Hz ±16 dB, **Mid** bell Off / 360 / 700 / 1.6k / 3.2k / 4.8k / 7.2k Hz ±18 dB, **High** shelf 12 kHz ±16 dB, **Output** trim, **Bypass**. Default: engaged, low drive, EQ flat.

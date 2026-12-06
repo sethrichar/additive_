@@ -9,6 +9,8 @@
 #include "ui/HarmonicDisplay.h"
 #include "ui/ModMatrixPanel.h"
 #include "ui/PresetBar.h"
+#include "ui/WavePreview.h"
+#include "ui/Scope.h"
 
 namespace additive {
 
@@ -41,6 +43,7 @@ private:
     juce::Component envPage_, lfoPage_, modPage_;
     ui::ModMatrixPanel modMatrix_;
     std::unique_ptr<ui::Panel> macros_;
+    juce::TextButton* squashMore_ = nullptr;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AdditiveEditor)
 };
 

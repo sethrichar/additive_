@@ -26,6 +26,10 @@ target_sources(additive_ PRIVATE
   Presets.cpp
   ../ui/PluginEditor.cpp
   ../ui/Knob.cpp
+  ../ui/ModAssign.cpp
+  ../ui/VSlider.cpp
+  ../ui/WavePreview.cpp
+  ../ui/Scope.cpp
   ../ui/Panel.cpp
   ../ui/HarmonicDisplay.cpp
   ../ui/ModMatrixPanel.cpp
